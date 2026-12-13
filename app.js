@@ -525,7 +525,7 @@ async function doTranslate(){
     for(const w of words){
       if(isStop(w,src)) continue;
       let rs=dedupe(lookup(w,src).exact);
-      if(!rs.length&&src==="ce"&&w.length>=4) rs=dedupe(lookup(w,src).partial).filter(r=>!refData(r).ce.includes(" ")); // formes fléchies (mots seuls, pas de phrases d'exemple)
+      if(!rs.length&&src==="ce"&&w.length>=4) rs=dedupe(lookup(w,src).partial).filter(r=>{const c=norm(refData(r).ce); return !c.includes(" ")&&c.startsWith(norm(w));}); // formes fléchies : mots seuls qui commencent par la forme tapée
       rs=rs.slice(0,4);
       if(rs.length) rows+=`<p class="hint" style="margin:8px 0 0"><b>${esc(w)}</b></p>`+renderGrouped(rs,dst);
     }
