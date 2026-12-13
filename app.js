@@ -248,7 +248,6 @@ async function fixLeaksOnline(ana){
 /* ---------- signalement de mauvaise traduction ---------- */
 let lastTrans=null;
 const NM_DEBUG=/[?&]debug=1/.test(location.search);
-let aiErr="";
 async function sendReport(payload){
   const email=(window.NM_REPORT_EMAIL||"");
   if(!email) throw new Error("no-email");
@@ -259,21 +258,40 @@ async function sendReport(payload){
   if(!(j&&(j.success===true||j.success==="true"))) throw new Error((j&&j.message)||"fail");
 }
 function reportBtn(){
+  // bouton + petit formulaire dans la page (remarque libre + e-mail facultatif pour pouvoir répondre)
+  const w=document.createElement("div"); w.className="report-wrap";
   const b=document.createElement("button");
   b.className="copy-btn report-btn"; b.textContent=T("reportBtn");
-  b.addEventListener("click",async()=>{
-    if(!lastTrans) return;
-    if(!(window.NM_REPORT_EMAIL||"")){ b.textContent="✉ "+((window.NM_REPORT_EMAIL)||"—"); return; }
-    let corr=""; try{ corr=window.prompt(T("reportAsk"))||""; }catch(e){}
-    const old=b.textContent; b.textContent=T("reportSending"); b.disabled=true;
-    try{
-      await sendReport({_subject:"Noxchiyn Mott — mauvaise traduction",
-        texte:lastTrans.q, de:lastTrans.src, vers:lastTrans.dst,
-        traduction:lastTrans.out||"", correction:corr, url:location.href, date:new Date().toISOString()});
-      b.textContent="✓ "+T("reportOk");
-    }catch(e){ b.textContent=T("reportErr"); b.disabled=false; setTimeout(()=>{b.textContent=old;},2600); }
+  w.appendChild(b);
+  b.addEventListener("click",()=>{
+    if(!lastTrans||w.querySelector(".report-form")) return;
+    const snap={...lastTrans};                       // la traduction concernée, figée au moment du clic
+    const f=document.createElement("form"); f.className="report-form";
+    f.innerHTML=`<label>${T("reportAsk")}<textarea rows="4" maxlength="3000" name="note"></textarea></label>
+      <label>${T("reportMail")}<input type="email" name="mail" maxlength="200" autocomplete="email" placeholder="nom@exemple.com"></label>
+      <div class="report-actions"><button type="submit" class="copy-btn report-btn">${T("reportSend")}</button>
+      <button type="button" class="copy-btn report-cancel">${T("reportCancel")}</button></div>
+      <p class="hint report-status"></p>`;
+    w.appendChild(f); b.hidden=true; f.querySelector("textarea").focus();
+    f.querySelector(".report-cancel").addEventListener("click",()=>{ f.remove(); b.hidden=false; });
+    f.addEventListener("submit",async ev=>{
+      ev.preventDefault();
+      const note=f.note.value.trim(), mail=f.mail.value.trim();
+      const st=f.querySelector(".report-status"), sb=f.querySelector("button[type=submit]");
+      if(mail&&!f.mail.checkValidity()){ st.textContent=T("reportMailBad"); return; }
+      sb.disabled=true; st.textContent=T("reportSending");
+      const payload={_subject:"Noxchiyn Mott — signalement de traduction",_template:"box",
+        "Texte saisi":snap.q, "De":snap.src, "Vers":snap.dst,
+        "Traduction affichée":snap.out||"(non disponible)",
+        "Remarque / bonne traduction":note||"(aucune)",
+        "E-mail de la personne":mail||"(non fourni)",
+        "Page":location.href, "Date":new Date().toLocaleString("fr-CH")};
+      if(mail){ payload.email=mail; payload._replyto=mail; }   // « Répondre » dans la boîte mail renvoie à la personne
+      try{ await sendReport(payload); f.innerHTML=`<p class="hint">✓ ${T("reportOk")}</p>`; }
+      catch(e){ st.textContent=T("reportErr"); sb.disabled=false; }
+    });
   });
-  return b;
+  return w;
 }
 
 /* ---------- bouton copier ---------- */
@@ -483,26 +501,6 @@ async function doTranslate(){
     box.className="card";
     box.innerHTML=`<p class="hint">${T("mtQuery")}</p>`;
     out.appendChild(box);
-    const aik=aiUrl();
-    aiErr = aik ? "" : "relais non configure";
-    if(aik){
-      try{
-        const gt=await geminiTranslate(q.slice(0,2000),src,dst);
-        if(!gt||!gt.main) aiErr="reponse vide";
-        if(gt&&gt.main){
-          box.className="card";
-          let h=`<p class="ce" style="font-size:1.2rem;font-weight:600;margin-top:0">${esc(gt.main)}</p>`;
-          if(isCyr(gt.main)) h+=`<p class="lat">${esc(translit(gt.main))}</p>`;
-          if(gt.alts&&gt.alts.length){
-            h+=`<p class="hint" style="margin-top:10px">${T("variants")} : `
-              +gt.alts.map(v=>`<span class="ce" style="font-weight:600">${esc(v)}</span>${isCyr(v)?` <span class="lat">(${esc(translit(v))})</span>`:""}`).join(" &nbsp;·&nbsp; ")+`</p>`;
-          }
-          if(NM_DEBUG&&aiErr) h='<p class="hint" style="color:#d05e57;margin-top:0"><b>IA :</b> '+esc(aiErr)+'</p>'+h;
-          box.innerHTML=h; box.appendChild(copyBtn(gt.main)); if(lastTrans)lastTrans.out=gt.main; box.appendChild(reportBtn());
-          return;
-        }
-      }catch(e){ aiErr=(e&&e.message)||String(e); }
-    }
     const qmt=q.length>1800?q.slice(0,1800):q; // limite de l'API
     try{
       const direct=await gtx(src,dst,qmt).catch(()=>null);
@@ -530,9 +528,8 @@ async function doTranslate(){
         html+=`<p style="font-size:1.2rem;font-weight:600;margin-top:0">${esc(main)}</p>
           ${isCyr(main)?`<p class="lat">${esc(translit(main))}</p>`:""}`;
       }
-      if(NM_DEBUG&&aiErr) html='<p class="hint" style="color:#d05e57;margin-top:0"><b>IA indisponible :</b> '+esc(aiErr)+'</p>'+html;
       box.innerHTML=html;
-      try{ if(lastTrans){ const m=html.match(/font-weight:600">([^<]*)</); if(m)lastTrans.out=m[1]; } }catch(e){}
+      if(lastTrans) lastTrans.out=copyTarget||"";
       box.appendChild(reportBtn());
       if(copyTarget) box.appendChild(copyBtn(copyTarget));
     }catch(e){
@@ -829,57 +826,7 @@ async function ocrImage(src,lang){
   lastOcrConf=Math.round(best.data.confidence);
   return best.data.text;
 }
-/* ---------- OCR manuscrit par IA (Gemini) ---------- */
-const VIS_SESSION_MAX=15;         // OCR manuscrits maximum par session (remis à 0 au rechargement)
-let visSession=0, lastImageFile=null;
-function aiUrl(){ return (window.NM_API_URL||""); }   // relais : aucune cle dans le navigateur
-/* ---------- OCR par IA (Gemini) : comprend le tchétchène, bien meilleur sur le manuscrit ---------- */
-async function fileToB64(file){
-  return new Promise((res,rej)=>{const r=new FileReader();
-    r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=rej; r.readAsDataURL(file);});
-}
-async function geminiOcr(file){
-  const b64=await fileToB64(file);
-  const prompt="Transcris fidelement, caractere par caractere, le texte manuscrit de cette image. "
-    +"Le texte est en tchetchene (alphabet cyrillique, avec la lettre palotchka \u0406/\u04cf), et parfois en russe ou en anglais. "
-    +"Respecte les sauts de ligne. Corrige uniquement les erreurs de lecture evidentes d'apres le sens. "
-    +"Ne traduis rien. Ne mets aucun commentaire ni explication : reponds uniquement par le texte transcrit.";
-  const body={contents:[{parts:[{text:prompt},{inline_data:{mime_type:(file.type||"image/jpeg"),data:b64}}]}],
-    generationConfig:{temperature:0}};
-  const resp=await fetch(aiUrl(),
-    {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const j=await resp.json();
-  if(j.error) throw new Error(j.error.message||"Gemini");
-  const c=j.candidates&&j.candidates[0];
-  const t=c&&c.content&&c.content.parts&&c.content.parts.map(p=>p.text||"").join("");
-  return (t||"").trim();
-}
-/* ---------- exemples proches : corpus pro (SMOL) + banque de phrases ---------- */
-const NM_EX = (typeof window!=="undefined" && window.NM_EXAMPLES) || [];
-const NM_BANK = (typeof window!=="undefined" && window.NM_BANK) || [];
-function retrieveExamples(q,src){
-  const field = src==="ru" ? "r" : src==="en" ? "e" : null;
-  if(!field) return [];
-  const qw = new Set(normFr(q).split(/[^a-zà-ÿа-яё]+/).filter(w=>w.length>3));
-  if(!qw.size) return [];
-  const scored=[];
-  for(const ex of NM_EX){
-    const t=normFr(ex[field]||""); if(!t) continue;
-    let s=0; for(const w of qw){ if(t.includes(w)) s++; }
-    if(s>0) scored.push([s*3,ex]);                    // traductions professionnelles prioritaires
-  }
-  if(src==="ru") for(const ex of NM_BANK){
-    const t=normFr(ex.r); if(!t) continue;
-    let s=0; for(const w of qw){ if(t.includes(w)) s++; }
-    if(s>0) scored.push([s,ex]);
-  }
-  scored.sort((a,b)=>b[0]-a[0]);
-  const out=[],seen=new Set();
-  for(const [,ex] of scored){ if(seen.has(ex.c)) continue; seen.add(ex.c); out.push(ex); if(out.length===4) break; }
-  return out;
-}
-
-/* ---------- traduction de phrases par IA (Gemini), ancrée sur le dictionnaire ---------- */
+/* ---------- correction de la sortie Google par le dictionnaire ---------- */
 async function enforceDict(text,q,src){
   // Corrige la sortie Google : impose les mots vérifiés du dictionnaire et l'accord de classe du verbe suivant
   try{
@@ -912,79 +859,6 @@ async function enforceDict(text,q,src){
   }catch(e){ return text; }
 }
 
-function transHints(q,src){
-  const words=q.toLowerCase().split(/[^a-zà-ÿа-яёӏ-]+/i).filter(w=>w.length>1&&!isStop(w,src));
-  const hints=[],seen=new Set();
-  for(const w of words){
-    if(seen.has(w)) continue;
-    const refs=dedupe(lookup(w,src).exact).slice(0,3);
-    for(const r of refs){
-      const d=refData(r);
-      if(!d.ce) continue;
-      seen.add(w);
-      const ci=classInfo(d.cls_n);
-      hints.push(w+" = "+d.ce+(ci?" [classe "+ci.sg.p+", copule «"+ci.sg.c+"»"+(ci.pl?", pluriel "+ci.pl.p:"")+"]":""));
-      break;
-    }
-  }
-  return hints.slice(0,20);
-}
-async function geminiTranslate(q,src,dst){
-  const L={fr:"français",ce:"tchétchène (нохчийн мотт, alphabet cyrillique)",ru:"russe",en:"anglais"};
-  const hints=transHints(q,src);
-  let prompt="Tu es un traducteur expert du tchétchène. Traduis du "+L[src]+" vers le "+L[dst]+" la phrase suivante, de manière naturelle et grammaticalement correcte.";
-  if(dst==="ce"){
-    prompt+=" Écris la traduction en tchétchène (alphabet cyrillique).";
-    prompt+=" RÈGLES GRAMMATICALES IMPÉRATIVES : (1) le tchétchène est ergatif — le sujet d'un verbe transitif prend l'ergatif (со → ас, хьо → ахь).";
-    prompt+=" (2) Le verbe et la copule s'accordent en CLASSE avec l'ABSOLUTIF (l'objet d'un verbe transitif, le sujet d'un intransitif) :";
-    prompt+=" classe в- → « ву », classe й- → « ю », classe б- → « бу », classe д- → « ду » ; de même les verbes à préfixe de classe (в/й/б/д).";
-    prompt+=" Respecte scrupuleusement la classe indiquée entre crochets dans le lexique ci-dessous.";
-  }
-  if(hints.length) prompt+=" Lexique vérifié (à utiliser tel quel) : "+hints.join(" ; ")+".";
-  let rex=(dst==="ce")?retrieveExamples(q,src):[];
-  if(dst==="ce"&&rex.length<4&&src!=="ru"&&NM_BANK.length){
-    try{ const qru=await gtx(src,"ru",q.slice(0,300));
-      if(qru) for(const m of retrieveExamples(qru,"ru")){ if(rex.length>=4)break; if(!rex.some(x=>x.c===m.c)) rex.push(m); }
-    }catch(e){}
-  }
-  if(rex.length){
-    prompt+=" Exemples vérifiés (à imiter pour le style et la grammaire) : "
-      +rex.map(e=>"« "+((src==="en"&&e.e)?e.e:(e.r||e.e||""))+" » → « "+e.c+" »").join(" ; ")+".";
-  }
-  if(dst==="ce"){
-    prompt+=" CONJUGAISON : mets le verbe au TEMPS demandé (présent, passé, futur) — n'emploie pas la forme de base/l'infinitif à la place du présent.";
-    prompt+=" Exemples corrects de traduction français → tchétchène (imite exactement ce style, cette conjugaison et cet accord de classe) :";
-    prompt+=" « J'apprends le tchétchène » → « Аса нохчийн мотт Ӏамабо » ;";
-    prompt+=" « Je vais à la mosquée » → « Со маьждиге воьду » ;";
-    prompt+=" « L'eau est froide » → « Хи шийла ду » ;";
-    prompt+=" « Le loup court » → « Борз йода » ;";
-    prompt+=" « Je lis un livre » → « Аса книга йоьшу » ;";
-    prompt+=" « Je bois de l'eau » → « Аса хи молу » ;";
-    prompt+=" « Comment t'appelles-tu ? » → « Хьан цӀе хӀун ю? » ;";
-    prompt+=" « Je ne sais pas » → « Суна ца хаьа » ;";
-    prompt+=" « D'où viens-tu ? » (à un homme) → « Хьо мичара ву? ».";
-    prompt+=" Note : au présent, le sujet «je» d'un verbe transitif est «Аса» (ergatif) ; le verbe/la copule s'accorde en classe avec l'objet ; la négation se forme avec «ца».";
-  }
-  prompt+=" Donne la MEILLEURE traduction, puis 2 autres variantes correctes possibles (formulations ou synonymes différents).";
-  prompt+=" Réponds STRICTEMENT en JSON, sans texte autour : {\"principale\":\"...\",\"variantes\":[\"...\",\"...\"]}.\n\nPhrase : "+q;
-  const body={contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.5,responseMimeType:"application/json"}};
-  const resp=await fetch(aiUrl(),
-    {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const j=await resp.json();
-  if(j.error) throw new Error(j.error.message||"Gemini");
-  const c=j.candidates&&j.candidates[0];
-  let raw=((c&&c.content&&c.content.parts||[]).map(p=>p.text||"").join("")||"").trim();
-  raw=raw.replace(/^```json\s*/i,"").replace(/```$/,"").trim();
-  let main="",alts=[];
-  try{ const o=JSON.parse(raw);
-    main=(o.principale||o.principal||"").toString().trim();
-    if(Array.isArray(o.variantes)) alts=o.variantes.map(x=>String(x).trim()).filter(Boolean);
-  }catch(e){ main=raw; }
-  // dédupe : variantes différentes de la principale
-  const seen=new Set([norm(main)]);
-  alts=alts.filter(v=>{const n=norm(v); if(seen.has(n))return false; seen.add(n); return true;}).slice(0,3);
-  return {main:main, alts:alts};
-}
 /* ---------- assistance dictionnaire : corrige les mots à 1 lettre près (candidat unique) ---------- */
 let CE_SET=null,RU_SET=null,DEL_IDX=null;
 function buildLexSets(){
@@ -1049,30 +923,6 @@ function finishText(text){
   if($("imp-lang")&&$("imp-lang").value==="ce"){ text=cleanCe(text); text=ceAssist(text); }
   return text;
 }
-// bouton « OCR avancé » (manuscrit) — affiché après l'OCR gratuit, à la demande de l'utilisateur
-function renderRetry(){
-  const box=$("imp-retry"); if(!box) return;
-  if(!lastImageFile||!aiUrl()){ box.innerHTML=""; return; }
-  if(visSession>=VIS_SESSION_MAX){ box.innerHTML=`<p class="hint">${T("ocrLimit")}</p>`; return; }
-  box.innerHTML=`<button id="imp-adv-btn" class="copy-btn">🔍 ${T("ocrRetry")}</button>`
-    +`<p class="hint">${T("ocrRetryHint").replace("{n}",VIS_SESSION_MAX-visSession)}</p>`;
-  $("imp-adv-btn").addEventListener("click",runAdvanced);
-}
-async function runAdvanced(){
-  if(!lastImageFile||visSession>=VIS_SESSION_MAX) return;
-  if(!aiUrl()) return;
-  const box=$("imp-retry"); box.innerHTML=`<p class="hint">${T("ocrAdvRun")}</p>`;
-  try{
-    const vt=await geminiOcr(lastImageFile);   // IA qui comprend le tchétchène
-    visSession++;
-    $("imp-text").value=finishText(vt);
-    let msg=T("ocrAdv");
-    if(lastFixes&&lastFixes.length) msg+=" · "+T("fixedN").replace("{n}",lastFixes.length);
-    impStatus(msg);
-  }catch(e){ impStatus(T("err")+(e.message||e)); }
-  renderRetry();
-}
-
 async function extractFile(file){
   const ext=(file.name.split(".").pop()||"").toLowerCase();
   const lang=$("imp-lang").value;
@@ -1112,7 +962,6 @@ async function extractFile(file){
   else if(["png","jpg","jpeg","webp","bmp","gif"].includes(ext)){
     impStatus(T("impPrep"));
     text=await ocrImage(file,ocrLang);   // OCR local, gratuit
-    lastImageFile=file;                  // pour un éventuel OCR avancé à la demande
   }
   else if(ext==="doc"){ throw new Error("Format .doc ancien non pris en charge : enregistrez le fichier en .docx"); }
   else{ throw new Error("Format non pris en charge : "+ext); }
@@ -1120,7 +969,7 @@ async function extractFile(file){
 }
 async function handleFile(file){
   if(!file) return;
-  lastOcrConf=null; lastImageFile=null;
+  lastOcrConf=null;
   const prev=$("imp-prev");
   if(prev){
     if(/^image\//.test(file.type||"")){ try{prev.src=URL.createObjectURL(file);prev.hidden=false;}catch(e){} }
@@ -1134,7 +983,6 @@ async function handleFile(file){
     if(lastOcrConf!=null){ msg+=" · OCR "+lastOcrConf+" %"; }
     if(lastFixes&&lastFixes.length) msg+=" · "+T("fixedN").replace("{n}",lastFixes.length)+" ("+lastFixes.slice(0,6).join(", ")+")";
     impStatus(msg);
-    renderRetry();
   }catch(e){ impStatus(T("err")+(e.message||e)); }
 }
 (function(){
@@ -1176,7 +1024,7 @@ const I18N={
   mtLong:"Texte long : seuls les 1 800 premiers caractères ont été traduits.",
   mtOffline:"Service en ligne inaccessible (hors ligne ou accès bloqué).",mtOpen:"Ouvrir dans Google Translate ↗",
   mtDirect:"directe",mtPivot:"pivot russe",
-  badgeMT:"MT en ligne",badgeAI:"IA",variants:"Autres possibilités",reportBtn:"⚠ Mauvaise traduction",reportAsk:"Quelle serait la bonne traduction ? (facultatif)",reportOk:"Merci ! Votre signalement a été envoyé.",reportErr:"Envoi impossible pour le moment. Réessayez plus tard.",reportSending:"Envoi…",badgeManual:"Manuel",badgeDict:"dictionnaire",badgeWord:"MT mot isolé",
+  badgeMT:"MT en ligne",badgeAI:"IA",variants:"Autres possibilités",reportBtn:"⚠ Mauvaise traduction",reportAsk:"Votre remarque, ou la bonne traduction :",reportOk:"Merci ! Votre signalement a été envoyé.",reportErr:"Envoi impossible pour le moment. Réessayez plus tard.",reportSending:"Envoi…",reportMail:"Votre e-mail (facultatif — seulement si vous acceptez que je vous recontacte)",reportMailBad:"Adresse e-mail invalide.",reportSend:"Envoyer",reportCancel:"Annuler",badgeManual:"Manuel",badgeDict:"dictionnaire",badgeWord:"MT mot isolé",
   noRes:"Aucun résultat dans le dictionnaire. Essayez la traduction en ligne ou une autre orthographe (ӏ / 1, аь…).",
   noRes2:"Aucun résultat.",variantOf:"variante de",
   impReading:"Lecture de",impPrep:"Préparation de l'image…",
@@ -1210,7 +1058,7 @@ const I18N={
   mtLong:"Длинный текст: переведены только первые 1 800 знаков.",
   mtOffline:"Онлайн-сервис недоступен (нет сети или доступ заблокирован).",mtOpen:"Открыть в Google Translate ↗",
   mtDirect:"прямой",mtPivot:"через русский",
-  badgeMT:"онлайн-МП",badgeAI:"ИИ",variants:"Другие варианты",reportBtn:"⚠ Плохой перевод",reportAsk:"Какой был бы правильный перевод? (необязательно)",reportOk:"Спасибо! Ваше сообщение отправлено.",reportErr:"Не удалось отправить. Попробуйте позже.",reportSending:"Отправка…",badgeManual:"Учебник",badgeDict:"словарь",badgeWord:"МП (слово)",
+  badgeMT:"онлайн-МП",badgeAI:"ИИ",variants:"Другие варианты",reportBtn:"⚠ Плохой перевод",reportAsk:"Ваше замечание или правильный перевод:",reportOk:"Спасибо! Ваше сообщение отправлено.",reportErr:"Не удалось отправить. Попробуйте позже.",reportSending:"Отправка…",reportMail:"Ваш e-mail (необязательно — только если вы согласны, чтобы я с вами связался)",reportMailBad:"Неверный адрес e-mail.",reportSend:"Отправить",reportCancel:"Отмена",badgeManual:"Учебник",badgeDict:"словарь",badgeWord:"МП (слово)",
   noRes:"В словаре ничего не найдено. Попробуйте онлайн-перевод или другое написание (ӏ / 1, аь…).",
   noRes2:"Ничего не найдено.",variantOf:"вариант слова",
   impReading:"Чтение",impPrep:"Подготовка изображения…",
@@ -1244,7 +1092,7 @@ const I18N={
   mtLong:"Long text: only the first 1,800 characters were translated.",
   mtOffline:"Online service unreachable (offline or blocked).",mtOpen:"Open in Google Translate ↗",
   mtDirect:"direct",mtPivot:"Russian pivot",
-  badgeMT:"online MT",badgeAI:"AI",variants:"Other options",reportBtn:"⚠ Bad translation",reportAsk:"What would be the correct translation? (optional)",reportOk:"Thanks! Your report was sent.",reportErr:"Could not send right now. Please try again later.",reportSending:"Sending…",badgeManual:"Textbook",badgeDict:"dictionary",badgeWord:"MT (word)",
+  badgeMT:"online MT",badgeAI:"AI",variants:"Other options",reportBtn:"⚠ Bad translation",reportAsk:"Your remark, or the correct translation:",reportOk:"Thanks! Your report was sent.",reportErr:"Could not send right now. Please try again later.",reportSending:"Sending…",reportMail:"Your e-mail (optional — only if you agree that I may contact you)",reportMailBad:"Invalid e-mail address.",reportSend:"Send",reportCancel:"Cancel",badgeManual:"Textbook",badgeDict:"dictionary",badgeWord:"MT (word)",
   noRes:"No dictionary result. Try online translation or another spelling (ӏ / 1, аь…).",
   noRes2:"No results.",variantOf:"variant of",
   impReading:"Reading",impPrep:"Preparing image…",
