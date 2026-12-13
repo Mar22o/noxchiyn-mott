@@ -213,3 +213,21 @@ body.dark input,body.dark textarea,body.dark select{color-scheme:dark}
 .report-form input[type=email]{width:100%;box-sizing:border-box}
 .report-actions{display:flex;gap:8px;flex-wrap:wrap}
 .report-status{margin:0;min-height:1em}
+/* résultat de traduction court + détails repliés */
+.nm-main .nm-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
+.nm-word{font-size:1.25rem;font-weight:700}
+.nm-big{font-size:1.2rem;font-weight:600;margin:0 0 4px}
+.nm-main .senses{counter-reset:nm}
+.nm-main .sense{padding:3px 0;border:0}
+.nm-main .sense:not(.nm-ceword)::before{counter-increment:nm;content:counter(nm) ". ";color:var(--mut)}
+.nm-main .sense[hidden]{display:none}
+.nm-auto{color:var(--mut);font-size:.85rem;cursor:help}
+.nm-src{margin:6px 0 0}
+.nm-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:10px}
+.nm-actions .report-wrap{margin-top:0;flex:1 1 auto}
+.nm-more{margin:6px 0 10px}
+.nm-more summary{cursor:pointer;color:var(--green);font-size:.92rem;list-style:none;padding:6px 2px}
+.nm-more summary::-webkit-details-marker{display:none}
+.nm-more summary::before{content:"\25B8  ";color:var(--gold)}
+.nm-more[open] summary::before{content:"\25BE  "}
+
