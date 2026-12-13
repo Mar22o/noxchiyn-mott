@@ -36,6 +36,38 @@ function translit(s){
   }
   return out;
 }
+// Saisie en lettres latines (sans clavier tchétchène) -> cyrillique
+const LAT2CYR=[["ts'","цӏ"],["ch'","чӏ"],["q'","къ"],["k'","кӏ"],["p'","пӏ"],["t'","тӏ"],["h'","хь"],
+["gh","гӏ"],["kh","х"],["ts","ц"],["ch","ч"],["sh","ш"],["zh","ж"],["yu","ю"],["ya","я"],
+["ae","аь"],["oe","оь"],["ue","уь"],["ä","аь"],["ö","оь"],["ü","уь"],["q","кх"],["a","а"],["b","б"],
+["v","в"],["w","в"],["g","г"],["d","д"],["e","е"],["z","з"],["i","и"],["j","й"],["y","й"],["k","к"],
+["l","л"],["m","м"],["n","н"],["o","о"],["p","п"],["r","р"],["s","с"],["t","т"],["u","у"],["f","ф"],
+["x","х"],["c","ц"],["'","ӏ"],["ʼ","ӏ"]];
+function lat2cyrVariants(w){
+  // « h » seul est ambigu (хӏ, х ou хь) : on essaie les combinaisons (au plus 27)
+  w=w.toLowerCase(); let opts=[""];
+  for(let i=0;i<w.length;){
+    let hit=null;
+    for(const [l,c] of LAT2CYR){ if(w.startsWith(l,i)){hit=[c];i+=l.length;break;} }
+    if(!hit){ if(w[i]==="h"){hit=["хӏ","х","хь"];i++;} else {hit=[w[i]];i++;} }
+    const nx=[]; for(const o of opts) for(const h of hit){ if(nx.length<27) nx.push(o+h); }
+    opts=nx;
+  }
+  return opts;
+}
+function latToCe(q){
+  // convertit chaque mot ; garde la variante qui existe dans le dictionnaire
+  const ws=q.trim().split(/\s+/).filter(Boolean); let found=0;
+  const out=ws.map(w=>{
+    const core=w.replace(/^[^a-zäöü'ʼ]+|[^a-zäöü'ʼ]+$/gi,""), tail=w.slice(w.indexOf(core)+core.length);
+    if(!core) return w;
+    const vs=lat2cyrVariants(core);
+    const ok=vs.find(v=>idxCe.has(norm(v)));
+    if(ok){ found++; return ok+tail; }
+    return vs[0]+tail;
+  });
+  return {text:out.join(" "),found:found,n:ws.length};
+}
 const esc = s => (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* ---------- index de recherche ---------- */
@@ -94,13 +126,19 @@ function classInfo(k){
 
 const SRC_LBL={"tchetchene.free.fr":"tchetchene.free.fr","waynakh":"Waynakh","ling073":"LING073",
   "ruwikt":"Wiktionary (ru)","diasporaTR":"diaspora TR"};
+function cleanG(s,head){
+  s=(s||"").replace(/МФА:\s*\[[^\]]*\]\s*/g,"").replace(/Для улучшения этой статьи.*$/,"")
+    .replace(/\s*\*\s*/g," ").replace(/\s+/g," ").trim();
+  if(head&&s.toLowerCase().startsWith(head.toLowerCase()+" ")) s=s.slice(head.length+1);
+  return s;
+}
 function refData(ref){
   if(ref.t==="w"){ const e=W[ref.i];
-    return {ce:e.c,fr:e.f||"",en:e.e||"",ru:e.r||"",tr:e.t||"",cls_n:e.k||"",pos:POS_FR[e.p]||e.p,
+    return {ce:e.c,fr:cleanG(e.f,e.c),en:cleanG(e.e,e.c),ru:cleanG(e.r,e.c),tr:e.t||"",cls_n:e.k||"",pos:(e.p==="unknown"||e.p==="character")?"":(POS_FR[e.p]||e.p),
       src:e.s?(SRC_LBL[e.s]||e.s):"Wiktionary",
       cls:(!e.s||e.s==="ruwikt")?"b-high":"b-mid",v:e.v}; }
   const e=R[ref.i];
-  return {ce:e.c,fr:"",en:"",ru:e.r,tr:"",cls_n:e.k||"",pos:"",src:e.s||"Matsiev",cls:"b-high"};
+  return {ce:e.c,fr:"",en:"",ru:cleanG(e.r,e.c),tr:"",cls_n:e.k||"",pos:"",src:e.s||"Matsiev",cls:"b-high"};
 }
 function entryHtml(d,dst){
   let tr=[];
@@ -121,7 +159,13 @@ function dedupe(refs){
   return out;
 }
 // affichage groupé : un mot tchétchène = une carte, avec TOUS ses sens et leur définition
+function glossLang(dst){ // langue dans laquelle afficher les sens
+  if(dst==="fr"||dst==="en") return dst;
+  if(dst==="ce") return CURLANG==="en"?"en":(CURLANG==="ru"||CURLANG==="ce")?null:"fr";
+  return null;
+}
 function renderGrouped(refs,dst){
+  const gl=glossLang(dst);
   const groups=new Map();
   for(const r of refs){ const d=refData(r);
     if(!groups.has(d.ce)) groups.set(d.ce,[]);
@@ -135,17 +179,55 @@ function renderGrouped(refs,dst){
       if(seen.has(key)) continue; seen.add(key);
       let tr=[];
       if(d.fr) tr.push(esc(d.fr));
-      if(d.ru&&(dst==="ru"||!d.fr)) tr.push("ru : "+esc(d.ru));
+      // seulement un sens russe : traduction automatique ajoutée ensuite (fillRuGloss)
+      const ruOnly=gl&&d.ru&&!d.fr&&!(gl==="en"&&d.en)&&!(gl==="fr"&&d.en);
+      if(ruOnly) tr.push(`<span class="ru-tr" data-tl="${gl}" data-ru="${esc(d.ru)}"></span>`+"ru : "+esc(d.ru));
+      else if(d.ru&&(dst==="ru"||!d.fr)) tr.push("ru : "+esc(d.ru));
       else if(d.ru) tr.push(`<span class="lat">ru : ${esc(d.ru)}</span>`);
       if(d.en&&(dst==="en"||!d.fr)) tr.push(esc(d.en));
       if(d.tr) tr.push("tr : "+esc(d.tr));
       if(d.v) tr.push(`<span class="lat">${T("variantOf")} ${esc(d.v)}</span>`);
       const ci=classInfo(d.cls_n);
-      html+=`<div class="sense">${d.pos?`<span class="pos">${esc(d.pos)}</span> `:""}${ci?`<span class="pos">cl. ${esc(ci.sg.p)}</span> `:""}${tr.join(" · ")}</div>`;
+      html+=`<div class="sense" data-t="${esc(gl==="en"?(d.en||d.fr):(d.fr||d.en))}">${d.pos?`<span class="pos">${esc(d.pos)}</span> `:""}${ci?`<span class="pos">cl. ${esc(ci.sg.p)}</span> `:""}${tr.join(" · ")}</div>`;
     }
     html+=`</div></div>`;
   }
   return html;
+}
+
+/* ---------- sens russes du dictionnaire traduits en français / anglais (via Google) ---------- */
+const RU_GL=new Map();
+async function fillRuGloss(root){
+  if(!root||!root.querySelectorAll) return;
+  const spans=[...root.querySelectorAll(".ru-tr:not([data-done])")].slice(0,40);
+  const by={};
+  for(const s of spans){ s.dataset.done="1"; (by[s.dataset.tl]=by[s.dataset.tl]||[]).push(s); }
+  for(const [tl,list] of Object.entries(by)){
+    const need=[...new Set(list.map(s=>s.dataset.ru))].filter(r=>!RU_GL.has(tl+"|"+r));
+    for(let i=0;i<need.length;){
+      const batch=[]; let len=0;
+      while(i<need.length&&(batch.length===0||len+need[i].length<1200)){ batch.push(need[i]); len+=need[i].length+1; i++; }
+      try{
+        const res=await gtx("ru",tl,batch.join("\n"));
+        const lines=res.split(/\n/).map(x=>x.trim());
+        if(lines.length===batch.length) batch.forEach((r,k)=>{ if(lines[k]) RU_GL.set(tl+"|"+r,lines[k]); });
+        else for(const r of batch.slice(0,8)){ const t=await gtx("ru",tl,r).catch(()=>""); if(t) RU_GL.set(tl+"|"+r,t); }
+      }catch(e){ break; }   // hors ligne : on garde le sens russe seul
+    }
+    for(const s of list){ const v=RU_GL.get(tl+"|"+s.dataset.ru);
+      if(!v) continue;
+      // doublon : même sens déjà affiché pour ce mot -> on masque la ligne
+      const box=s.closest(".senses"), sense=s.closest(".sense"), nv=normFr(v).replace(/[.!?]+$/,"");
+      if(box&&sense){
+        const known=new Set();
+        for(const o of box.querySelectorAll(".sense")){ if(o===sense||o.hidden) continue;
+          const g=o.querySelector(".ru-tr"); const t=g?(g.dataset.v||""):(o.dataset.t||"");
+          t.split(/[,;·]/).forEach(x=>known.add(normFr(x).replace(/[.!?]+$/,"").trim())); }
+        if(known.has(nv)){ sense.hidden=true; continue; }
+      }
+      s.dataset.v=v;
+      s.innerHTML=`${esc(v)} <span class="lat">(${T("viaRu")})</span> · `; }
+  }
 }
 
 /* ---------- MT en ligne : pivot russe + correction anti-russe ---------- */
@@ -386,23 +468,33 @@ function dictSection(q,src,dst){
   refs.sort((a,b)=>score(a)-score(b));
   return refs.slice(0,30);
 }
+function wordsOf(s,ce){ return (ce?norm(s):normFr(s)).split(/[^a-z0-9а-яёӏ]+/).filter(Boolean); }
 function phraseMatches(q,src){
-  const nq=(src==="ce")?norm(q):normFr(q);
-  if(nq.length<2) return [];
-  let res=NM_PHRASES.filter(p=> (src==="ce"?norm(p.ce):normFr(p.fr)).includes(nq));
+  const ce=(src==="ce"), qw=wordsOf(q,ce);
+  if(qw.join("").length<2) return [];
+  // mots entiers seulement : « хи » ne doit plus trouver « вехийла »
+  const key=" "+qw.join(" ")+" ";
+  let res=NM_PHRASES.filter(p=>(" "+wordsOf(ce?p.ce:p.fr,ce).join(" ")+" ").includes(key));
   // sinon : correspondance par mots porteurs de sens ("comment tu t'appelles" ~ "comment t'appelles-tu ?")
   if(!res.length&&src!=="ce"){
-    const cw=nq.split(/[^a-zà-ÿ]+/).filter(w=>w.length>2&&!STOP_FR.has(w));
-    if(cw.length) res=NM_PHRASES.filter(p=>{const pf=normFr(p.fr+" "+(p.k||""));return cw.every(w=>pf.includes(w));});
+    const cw=qw.filter(w=>w.length>2&&!STOP_FR.has(w));
+    if(cw.length) res=NM_PHRASES.filter(p=>{const pf=new Set(wordsOf(p.fr+" "+(p.k||""),false));return cw.every(w=>pf.has(w));});
   }
   return res.slice(0,10);
 }
 async function doTranslate(){
-  const q=$("trad-in").value.trim();
+  let q=$("trad-in").value.trim();
   let src=$("src-lang").value, dst=$("dst-lang").value;
   // auto-détection : si le script du texte ne correspond pas à la langue source choisie
   const hasCyr=isCyr(q);
-  if(q&&!hasCyr&&(src==="ce"||src==="ru")){
+  let latRead="";
+  if(q&&!hasCyr){ // tchétchène tapé en lettres latines ?
+    const cv=latToCe(q);
+    const frHit=dedupe(lookup(q,"fr").exact).length||dedupe(lookup(q,"en").exact).length||phraseMatches(q,"fr").length;
+    if(src==="ce"&&cv.found&&cv.found*2>=cv.n){ q=cv.text; latRead=cv.text; }
+    else if((src==="fr"||src==="en")&&!frHit&&cv.n<=3&&cv.found===cv.n){ q=cv.text; latRead=cv.text; src="ce"; $("src-lang").value="ce"; }
+  }
+  if(q&&!hasCyr&&!latRead&&(src==="ce"||src==="ru")){
     src=(dedupe(lookup(q,"en").exact).length>dedupe(lookup(q,"fr").exact).length)?"en":"fr";
     $("src-lang").value=src;
   }else if(q&&hasCyr&&(src==="fr"||src==="en")){
@@ -414,24 +506,26 @@ async function doTranslate(){
   if(!q) return;
   const words=q.split(/\s+/);
   let html="";
+  if(latRead) html+=`<p class="hint">${T("latRead")} <span class="ce">${esc(latRead)}</span></p>`;
   // 1. expressions du guide de conversation
   const ph=phraseMatches(q,src==="ce"?"ce":"fr");
+  let exprHtml="";
   if(ph.length){
-    html+=`<div class="card"><h2>${T("cardExpr")}</h2>`+
+    exprHtml=`<div class="card"><h2>${T("cardExpr")}</h2>`+
       ph.map(p=>`<div class="entry"><span class="ce">${esc(p.ce)}</span><span class="lat">${esc(translit(p.ce))}</span><span class="tr">${esc(p.fr)}</span></div>`).join("")+`</div>`;
   }
   // 2. dictionnaire (requête entière) — sens multiples groupés par mot tchétchène
   const refs=dictSection(q,src,dst);
-  if(refs.length){
-    html+=`<div class="card"><h2>${T("cardDict")}</h2>`+renderGrouped(refs,dst)+`</div>`;
-  }
+  const dictHtml=refs.length?`<div class="card"><h2>${T("cardDict")}</h2>`+renderGrouped(refs,dst)+`</div>`:"";
+  // un seul mot : le dictionnaire d'abord ; une phrase : les expressions d'abord
+  html+=(words.length===1)?dictHtml+exprHtml:exprHtml+dictHtml;
   // 3. mot à mot : uniquement les mots porteurs de sens, correspondances exactes
   if(words.length>1&&words.length<=12){
     let rows="";
     for(const w of words){
       if(isStop(w,src)) continue;
       let rs=dedupe(lookup(w,src).exact);
-      if(!rs.length&&src==="ce"&&w.length>=4) rs=dedupe(lookup(w,src).partial); // formes fléchies
+      if(!rs.length&&src==="ce"&&w.length>=4) rs=dedupe(lookup(w,src).partial).filter(r=>!refData(r).ce.includes(" ")); // formes fléchies (mots seuls, pas de phrases d'exemple)
       rs=rs.slice(0,4);
       if(rs.length) rows+=`<p class="hint" style="margin:8px 0 0"><b>${esc(w)}</b></p>`+renderGrouped(rs,dst);
     }
@@ -441,6 +535,7 @@ async function doTranslate(){
     html=`<div class="empty">${T("noRes")}</div>`;
   }
   out.innerHTML=html;
+  fillRuGloss(out);
   lastTrans={q:q,src:src,dst:dst,out:""};
   // 3bis. expressions idiomatiques du dictionnaire Matsiev, trouvées en déduisant le sens
   // via le russe (fr -> ru, puis recherche dans les 13 000+ paires expressions russes-tchétchènes)
@@ -491,7 +586,7 @@ async function doTranslate(){
         const div=document.createElement("div"); div.className="card";
         div.innerHTML=`<h2>${T("cardNear")} <span class="hint" style="font-weight:400">(${T("viaRu")} « ${esc(ruQ)} »)</span></h2>`
           +adapted+renderGrouped(rf,dst);
-        out.appendChild(div);
+        out.appendChild(div); fillRuGloss(div);
       }
     }catch(e){}
   }
@@ -554,13 +649,19 @@ $("dico-q").addEventListener("input",()=>{
     if(q.length<2){out.innerHTML="";return;}
     const lang=isCyr(q)?"ce":"fr";
     let refs=dedupe([...lookup(q,lang).exact,...lookup(q,lang).partial]);
-    if(!isCyr(q)){ // aussi en/ru
-      refs=dedupe([...refs,...lookup(q,"en").exact,...lookup(q,"ru").exact,
+    let lat="";
+    if(!isCyr(q)){ // aussi en/ru, et tchétchène tapé en lettres latines
+      const cv=latToCe(q);
+      const ceRefs=(cv.found===cv.n)?dedupe(lookup(cv.text,"ce").exact):[];
+      if(ceRefs.length) lat=cv.text;
+      refs=dedupe([...ceRefs,...refs,...lookup(q,"en").exact,...lookup(q,"ru").exact,
                    ...lookup(q,"en").partial,...lookup(q,"ru").partial]);
     }
+    const dl=CURLANG==="en"?"en":(CURLANG==="ru"||CURLANG==="ce")?"ru":"fr";
     out.innerHTML=refs.length
-      ? `<div class="card">`+renderGrouped(refs.slice(0,80),"fr")+`</div>`
+      ? (lat?`<p class="hint">${T("latRead")} <span class="ce">${esc(lat)}</span></p>`:"")+`<div class="card">`+renderGrouped(refs.slice(0,80),dl)+`</div>`
       : `<div class="empty">${T("noRes2")}</div>`;
+    fillRuGloss(out);
   },200);
 });
 
@@ -1017,7 +1118,7 @@ const I18N={
   phrasesHint:"Expressions attestées dans les manuels. Le tchétchène distingue l'interlocuteur homme (ву) et femme (ю).",
   numHint:"Le tchétchène compte en base 20 : 30 = « vingt et dix », 40 = « deux-vingts »…",
   space:"espace",cardExpr:"Expressions",cardDict:"Dictionnaire",cardWbw:"Mot à mot",
-  cardNear:"Expressions proches du sens",viaRu:"via le russe",cardMT:"Traduction automatique",
+  cardNear:"Expressions proches du sens",viaRu:"via le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
   mtQuery:"Interrogation de Google Translate (directe + pivot russe)…",
   mtWarn:"⚠ Qualité limitée pour le tchétchène — vérifiez les mots importants avec le dictionnaire.",
   mtRaw:"Version brute de Google",mtOther:"Autre version",mtSubs:"✔ Mots russes laissés par Google, remplacés : ",
@@ -1051,7 +1152,7 @@ const I18N={
   phrasesHint:"Выражения из учебников. Чеченский различает собеседника-мужчину (ву) и женщину (ю).",
   numHint:"Чеченский счёт — двадцатеричный: 30 = «двадцать и десять», 40 = «два-двадцать»…",
   space:"пробел",cardExpr:"Выражения",cardDict:"Словарь",cardWbw:"Пословно",
-  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",cardMT:"Машинный перевод",
+  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
   mtQuery:"Запрос к Google Translate (прямой + через русский)…",
   mtWarn:"⚠ Качество перевода для чеченского ограничено — проверяйте важные слова по словарю.",
   mtRaw:"Исходный вариант Google",mtOther:"Другой вариант",mtSubs:"✔ Оставленные Google русские слова заменены: ",
@@ -1085,7 +1186,7 @@ const I18N={
   phrasesHint:"Phrases attested in textbooks. Chechen distinguishes a male (ву) and a female (ю) addressee.",
   numHint:"Chechen counts in base 20: 30 = “twenty and ten”, 40 = “two-twenties”…",
   space:"space",cardExpr:"Phrases",cardDict:"Dictionary",cardWbw:"Word by word",
-  cardNear:"Expressions close in meaning",viaRu:"via Russian",cardMT:"Machine translation",
+  cardNear:"Expressions close in meaning",viaRu:"via Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
   mtQuery:"Querying Google Translate (direct + Russian pivot)…",
   mtWarn:"⚠ Limited quality for Chechen — check important words in the dictionary.",
   mtRaw:"Google's raw version",mtOther:"Other version",mtSubs:"✔ Russian words left by Google, replaced: ",
