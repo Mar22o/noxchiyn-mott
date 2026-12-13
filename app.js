@@ -352,7 +352,7 @@ function reportBtn(){
     const snap={...lastTrans};                       // la traduction concernée, figée au moment du clic
     const f=document.createElement("form"); f.className="report-form";
     f.innerHTML=`<label>${T("reportAsk")}<textarea rows="4" maxlength="3000" name="note"></textarea></label>
-      <label>${T("reportMail")}<input type="email" name="mail" maxlength="200" autocomplete="email" placeholder="nom@exemple.com"></label>
+      <label>${T("reportMail")}<input type="email" name="mail" maxlength="200" autocomplete="email" placeholder="${T("phMail")}"></label>
       <div class="report-actions"><button type="submit" class="copy-btn report-btn">${T("reportSend")}</button>
       <button type="button" class="copy-btn report-cancel">${T("reportCancel")}</button></div>
       <p class="hint report-status"></p>`;
@@ -411,14 +411,16 @@ const ROWS=[
  ["й","ц","у","к","е","н","г","ш","щ","з","х","ъ"],
  ["ф","ы","в","а","п","р","о","л","д","ж","э"],
  ["я","ч","с","м","и","т","ь","б","ю","ё"]];
+// le clavier est construit avant le chargement des textes : titres posés ensuite par applyLang
+function tSafe(k){ try{ return T(k); }catch(e){ return ""; } }
 function buildKbd(el,target){
-  el.innerHTML=`<button type="button" class="kbd-toggle" title="Ouvrir le clavier cyrillique complet">⌨</button>`
+  el.innerHTML=`<button type="button" class="kbd-toggle" title="${tSafe("tKbdFull")}">⌨</button>`
    +KEYS.map(k=>`<button type="button" data-k="${k}">${k}</button>`).join("")
    +`<div class="kbd-full" hidden>`
    +ROWS.map(r=>`<div class="kbd-row">`+r.map(k=>`<button type="button" data-k="${k}">${k}</button>`).join("")+`</div>`).join("")
-   +`<div class="kbd-row"><button type="button" data-a="shift" title="Majuscules">⇧</button>
+   +`<div class="kbd-row"><button type="button" data-a="shift" title="${tSafe("tCaps")}">⇧</button>
      <button type="button" data-k=" " class="kbd-space">espace</button>
-     <button type="button" data-a="bksp" title="Effacer">⌫</button></div></div>`;
+     <button type="button" data-a="bksp" title="${tSafe("tBksp")}">⌫</button></div></div>`;
   let shift=false;
   el.addEventListener("click",ev=>{
     const b=ev.target.closest("button"); if(!b)return;
@@ -608,7 +610,7 @@ async function machineTranslate(q,src,dst){
     // la version qui contient le MOINS de mots étrangers au dictionnaire tchétchène
     cands.sort((a,b)=>(a[1].leaks+a[1].unknown)-(b[1].leaks+b[1].unknown));
     const ana=await fixLeaksOnline(cands[0][1]);
-    ana.text=await enforceDict(ana.text,q,src);
+    ana.text=(await enforceDict(ana.text,q,src)).replace(/\s+([.,!?;:…])/g,"$1");
     return {text:ana.text,html:`<p class="nm-big ce">${esc(ana.text)}</p><p class="lat">${esc(translit(ana.text))}</p>`};
   }
   const m=direct||pivot;
@@ -890,7 +892,7 @@ function cleanCe(t){
 const TESS_BEST="https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_best@4.1.0";
 let OCR_WORKER=null, OCR_LANG=null, lastOcrConf=null;
 async function getOcrWorker(lang){
-  if(!window.Tesseract && !await loadScript(CDN.tesseract)) throw new Error("OCR inaccessible (internet requis)");
+  if(!window.Tesseract && !await loadScript(CDN.tesseract)) throw new Error(T("errNet").replace("{x}","OCR"));
   if(OCR_WORKER && OCR_LANG===lang) return OCR_WORKER;
   if(OCR_WORKER){ try{await OCR_WORKER.terminate();}catch(e){} OCR_WORKER=null; }
   impStatus(T("ocrModel"));
@@ -1048,12 +1050,12 @@ async function extractFile(file){
   let text="";
   if(ext==="txt"){ text=await file.text(); }
   else if(ext==="docx"){
-    if(!window.mammoth && !await loadScript(CDN.mammoth)) throw new Error("Lecteur Word inaccessible (internet requis)");
+    if(!window.mammoth && !await loadScript(CDN.mammoth)) throw new Error(T("errNet").replace("{x}","Word"));
     const r=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
     text=r.value;
   }
   else if(ext==="pdf"){
-    if(!window.pdfjsLib && !await loadScript(CDN.pdf)) throw new Error("Lecteur PDF inaccessible (internet requis)");
+    if(!window.pdfjsLib && !await loadScript(CDN.pdf)) throw new Error(T("errNet").replace("{x}","PDF"));
     pdfjsLib.GlobalWorkerOptions.workerSrc=CDN.pdfWorker;
     const doc=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
     const forceOcr=false;
@@ -1074,15 +1076,15 @@ async function extractFile(file){
         await p.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
         text+=await ocrImage(cv,ocrLang)+"\n";
       }
-      if(doc.numPages>20) text+="\n[OCR limité aux 20 premières pages]";
+      if(doc.numPages>20) text+="\n"+T("ocrLim20");
     }
   }
   else if(["png","jpg","jpeg","webp","bmp","gif"].includes(ext)){
     impStatus(T("impPrep"));
     text=await ocrImage(file,ocrLang);   // OCR local, gratuit
   }
-  else if(ext==="doc"){ throw new Error("Format .doc ancien non pris en charge : enregistrez le fichier en .docx"); }
-  else{ throw new Error("Format non pris en charge : "+ext); }
+  else if(ext==="doc"){ throw new Error(T("errDoc")); }
+  else{ throw new Error(T("errFmt")+ext); }
   return finishText(text);
 }
 async function handleFile(file){
@@ -1135,7 +1137,7 @@ const I18N={
   phrasesHint:"Expressions attestées dans les manuels. Le tchétchène distingue l'interlocuteur homme (ву) et femme (ю).",
   numHint:"Le tchétchène compte en base 20 : 30 = « vingt et dix », 40 = « deux-vingts »…",
   space:"espace",cardExpr:"Expressions",cardDict:"Dictionnaire",cardWbw:"Mot à mot",
-  cardNear:"Expressions proches du sens",viaRu:"via le russe",moreDetails:"Plus de détails",autoSense:"traduit automatiquement depuis le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
+  cardNear:"Expressions proches du sens",viaRu:"via le russe",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit automatiquement depuis le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
   mtQuery:"Interrogation de Google Translate (directe + pivot russe)…",
   mtWarn:"⚠ Qualité limitée pour le tchétchène — vérifiez les mots importants avec le dictionnaire.",
   mtRaw:"Version brute de Google",mtOther:"Autre version",mtSubs:"✔ Mots russes laissés par Google, remplacés : ",
@@ -1169,7 +1171,7 @@ const I18N={
   phrasesHint:"Выражения из учебников. Чеченский различает собеседника-мужчину (ву) и женщину (ю).",
   numHint:"Чеченский счёт — двадцатеричный: 30 = «двадцать и десять», 40 = «два-двадцать»…",
   space:"пробел",cardExpr:"Выражения",cardDict:"Словарь",cardWbw:"Пословно",
-  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",moreDetails:"Подробнее",autoSense:"автоматический перевод с русского",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
+  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"автоматический перевод с русского",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
   mtQuery:"Запрос к Google Translate (прямой + через русский)…",
   mtWarn:"⚠ Качество перевода для чеченского ограничено — проверяйте важные слова по словарю.",
   mtRaw:"Исходный вариант Google",mtOther:"Другой вариант",mtSubs:"✔ Оставленные Google русские слова заменены: ",
@@ -1203,7 +1205,7 @@ const I18N={
   phrasesHint:"Phrases attested in textbooks. Chechen distinguishes a male (ву) and a female (ю) addressee.",
   numHint:"Chechen counts in base 20: 30 = “twenty and ten”, 40 = “two-twenties”…",
   space:"space",cardExpr:"Phrases",cardDict:"Dictionary",cardWbw:"Word by word",
-  cardNear:"Expressions close in meaning",viaRu:"via Russian",moreDetails:"More details",autoSense:"machine-translated from Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
+  cardNear:"Expressions close in meaning",viaRu:"via Russian",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"machine-translated from Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
   mtQuery:"Querying Google Translate (direct + Russian pivot)…",
   mtWarn:"⚠ Limited quality for Chechen — check important words in the dictionary.",
   mtRaw:"Google's raw version",mtOther:"Other version",mtSubs:"✔ Russian words left by Google, replaced: ",
@@ -1266,6 +1268,15 @@ set("sub-title","sub");set("lbl-imp-lang","docLang");set("lbl-ocr","ocrForce");
   if(typeof renderNumTable==="function") renderNumTable();
   if(typeof renderGram==="function") renderGram();
   const ab=$("about-out"); if(ab) ab.innerHTML=T("aboutHtml").replace(/{MAIL}/g,(window.NM_REPORT_EMAIL||""));
+  // infobulles et textes d'aide
+  const tt=(sel,k)=>document.querySelectorAll(sel).forEach(e=>{e.title=T(k);});
+  tt("#ui-lang","tUiLang"); tt("#btn-theme","tTheme"); tt("#swap","tSwap"); tt("#btn-cursive","tCursive");
+  tt("#btn-hist-t,#btn-hist-d","tHist"); tt(".kbd-toggle","tKbdFull"); tt("[data-a=shift]","tCaps"); tt("[data-a=bksp]","tBksp");
+  const imt=$("imp-text"); if(imt) imt.placeholder=T("phImp");
+  // résultats déjà affichés : on les refait dans la nouvelle langue
+  const to=$("trad-out");
+  if(to&&to.children.length&&$("trad-in").value.trim()&&typeof doTranslate==="function") doTranslate();
+  for(const id of ["dico-q","phr-q"]){ const e=$(id); if(e&&e.value.trim()) e.dispatchEvent(new Event("input")); }
 }
 (function(){
   const sel=$("ui-lang"); if(!sel) return;
@@ -1380,7 +1391,8 @@ histWire("btn-hist-d","hist-d","nm_h_dico",it=>{
 })();
 
 /* ---------- version visible (diagnostic cache) ---------- */
-(function(){const v=document.getElementById("ver");if(v)v.textContent="· v50";})();
+(function(){const v=document.getElementById("ver"),s=document.querySelector('script[src*="app.js"]');
+  const m=s&&s.getAttribute("src").match(/v=(\d+)/); if(v&&m) v.textContent="· v"+m[1];})();
 
 /* ---------- PWA ---------- */
 if("serviceWorker" in navigator && location.protocol.startsWith("http")){
