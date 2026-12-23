@@ -72,7 +72,14 @@ const esc = s => (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;
 
 /* ---------- index de recherche ---------- */
 const W = NM_DATA.wikt, R = NM_DATA.ru;
-const POS_FR = {noun:"nom",adj:"adj.",verb:"verbe",adv:"adv.",pron:"pron.",num:"nombre",conj:"conj.",intj:"interj.",particle:"part.",phrase:"expr."};
+const POS={ // nature du mot, dans la langue de l'interface
+ fr:{noun:"nom",adj:"adj.",verb:"verbe",adv:"adv.",pron:"pron.",num:"nombre",conj:"conj.",intj:"interj.",particle:"part.",phrase:"expr.",name:"nom propre",suffix:"suffixe",prefix:"préfixe",postp:"postposition"},
+ ru:{noun:"сущ.",adj:"прил.",verb:"глагол",adv:"нареч.",pron:"мест.",num:"числ.",conj:"союз",intj:"межд.",particle:"частица",phrase:"выражение",name:"имя собств.",suffix:"суффикс",prefix:"приставка",postp:"послелог"},
+ en:{noun:"noun",adj:"adj.",verb:"verb",adv:"adv.",pron:"pron.",num:"number",conj:"conj.",intj:"interj.",particle:"particle",phrase:"phrase",name:"proper noun",suffix:"suffix",prefix:"prefix",postp:"postposition"}};
+// langue des textes d'aide : celle de l'interface, le russe pour l'interface tchétchène
+const uiL=()=>CURLANG==="ce"?"ru":CURLANG;
+const lgTag=(l,t)=>`<span class="lg">${l.toUpperCase()}</span> ${esc(t)}`;
+const phrTr=(p,l)=>p[l&&l!=="ce"?l:uiL()]||p.fr;
 const idxCe=new Map(), idxFr=new Map(), idxEn=new Map(), idxRu=new Map();
 function addIdx(map,key,ref){ key=key.trim(); if(!key)return;
   if(!map.has(key)) map.set(key,[]); map.get(key).push(ref); }
@@ -145,7 +152,7 @@ function cleanG(s,head){
 }
 function refData(ref){
   if(ref.t==="w"){ const e=W[ref.i];
-    return {ce:e.c,fr:cleanG(e.f,e.c),en:cleanG(e.e,e.c),ru:cleanG(e.r,e.c),tr:e.t||"",cls_n:e.k||"",pos:(e.p==="unknown"||e.p==="character")?"":(POS_FR[e.p]||e.p),
+    return {ce:e.c,fr:cleanG(e.f,e.c),en:cleanG(e.e,e.c),ru:cleanG(e.r,e.c),tr:e.t||"",cls_n:e.k||"",pos:(e.p==="unknown"||e.p==="character")?"":((POS[uiL()]||POS.fr)[e.p]||e.p),
       src:e.s?(SRC_LBL[e.s]||e.s):"Wiktionary",
       cls:(!e.s||e.s==="ruwikt")?"b-high":"b-mid",v:e.v}; }
   const e=R[ref.i];
@@ -170,13 +177,8 @@ function dedupe(refs){
   return out;
 }
 // affichage groupé : un mot tchétchène = une carte, avec TOUS ses sens et leur définition
-function glossLang(dst){ // langue dans laquelle afficher les sens
-  if(dst==="fr"||dst==="en") return dst;
-  if(dst==="ce") return CURLANG==="en"?"en":(CURLANG==="ru"||CURLANG==="ce")?null:"fr";
-  return null;
-}
 function renderGrouped(refs,dst){
-  const gl=glossLang(dst);
+  const L=dst==="ce"?uiL():dst;               // langue des sens affichés
   const groups=new Map();
   for(const r of refs){ const d=refData(r);
     if(!groups.has(d.ce)) groups.set(d.ce,[]);
@@ -186,20 +188,18 @@ function renderGrouped(refs,dst){
     html+=`<div class="entry"><span class="ce">${esc(ce)}</span><span class="lat">${esc(translit(ce))}</span><div class="senses">`;
     const seen=new Set();
     for(const d of senses.slice(0,7)){
-      const key=(d.fr||"")+"|"+(d.en||"")+"|"+(d.ru||"");
+      const own=d[L]||"", key=own?normFr(own)+"|"+(L==="ru"?"":d.ru||""):[d.fr,d.en,d.ru].join("|");
       if(seen.has(key)) continue; seen.add(key);
       let tr=[];
-      if(d.fr) tr.push(esc(d.fr));
-      // seulement un sens russe : traduction automatique ajoutée ensuite (fillRuGloss)
-      const ruOnly=gl&&d.ru&&!d.fr&&!(gl==="en"&&d.en)&&!(gl==="fr"&&d.en);
-      if(ruOnly) tr.push(`<span class="ru-tr" data-tl="${gl}" data-ru="${esc(d.ru)}"></span>`+"ru : "+esc(d.ru));
-      else if(d.ru&&(dst==="ru"||!d.fr)) tr.push("ru : "+esc(d.ru));
-      else if(d.ru) tr.push(`<span class="lat">ru : ${esc(d.ru)}</span>`);
-      if(d.en&&(dst==="en"||!d.fr)) tr.push(esc(d.en));
-      if(d.tr) tr.push("tr : "+esc(d.tr));
+      if(own){ tr.push(esc(own)); if(L!=="ru"&&d.ru) tr.push(`<span class="lat">${lgTag("ru",d.ru)}</span>`); }
+      else{ // pas de sens dans cette langue : traduction automatique ajoutée ensuite (fillRuGloss), original étiqueté
+        const from=["ru","fr","en"].find(k=>d[k]);
+        if(from) tr.push(`<span class="ru-tr" data-sl="${from}" data-tl="${L}" data-ru="${esc(d[from])}"></span><span class="lat">${lgTag(from,d[from])}</span>`);
+      }
+      if(d.tr) tr.push(`<span class="lat">${lgTag("tr",d.tr)}</span>`);
       if(d.v) tr.push(`<span class="lat">${T("variantOf")} ${esc(d.v)}</span>`);
       const ci=classInfo(d.cls_n);
-      html+=`<div class="sense" data-t="${esc(gl==="en"?(d.en||d.fr):(d.fr||d.en))}">${d.pos?`<span class="pos">${esc(d.pos)}</span> `:""}${ci?`<span class="pos">cl. ${esc(ci.sg.p)}</span> `:""}${tr.join(" · ")}</div>`;
+      html+=`<div class="sense" data-t="${esc(own)}">${d.pos?`<span class="pos">${esc(d.pos)}</span> `:""}${ci?`<span class="pos">cl. ${esc(ci.sg.p)}</span> `:""}${tr.join(" · ")}</div>`;
     }
     html+=`</div></div>`;
   }
@@ -238,8 +238,8 @@ async function fillRuGloss(root){
         if(known.has(nv)){ sense.hidden=true; continue; }
       }
       s.dataset.v=v;
-      if(s.dataset.short){ s.innerHTML=esc(v)+` <span class="nm-auto" title="${esc(T("autoSense"))}">≈</span>`; }
-      else s.innerHTML=`${esc(v)} <span class="lat">(${T("viaRu")})</span> · `; }
+      if(s.dataset.short){ s.innerHTML=esc(v)+` <span class="nm-auto" title="${esc(T(s.dataset.sl==="ru"?"autoSense":"cardMT"))}">≈</span>`; }
+      else s.innerHTML=`${esc(v)} <span class="nm-auto" title="${esc(T("cardMT"))}">≈</span> · `; }
   }
 }
 
@@ -603,9 +603,9 @@ async function doTranslate(){
     const r=renderMain(exact,src,dst,dst==="ce"?await ruOfQuery(exact,q,src):""); main.insertAdjacentHTML("beforeend",r.html); copyText=r.first; shown=r.all||"";
   }else if(phEx.length){
     main.insertAdjacentHTML("beforeend",phEx.slice(0,3).map(p=>(src==="ce")
-      ?`<p class="nm-big">${esc(p.fr)}</p>`
+      ?`<p class="nm-big">${esc(phrTr(p,dst))}</p>`
       :`<p class="nm-big ce">${esc(p.ce)}</p><p class="lat">${esc(translit(p.ce))}</p>`).join(""));
-    copyText=src==="ce"?phEx[0].fr:phEx[0].ce;
+    copyText=src==="ce"?phrTr(phEx[0],dst):phEx[0].ce;
     if(src!=="ce") main.insertAdjacentHTML("beforeend",ruNotePhrase(ruSameInText(phEx.slice(0,3).map(p=>p.ce).join(". "),"")));
   }else{
     main.insertAdjacentHTML("beforeend",`<p class="hint">${T("mtQuery")}</p>`);
@@ -628,7 +628,7 @@ async function doTranslate(){
   det.innerHTML=`<summary>${T("moreDetails")}</summary>`;
   let more="";
   const ph=phraseMatches(q,src==="ce"?"ce":"fr");
-  if(ph.length) more+=`<div class="card"><h2>${T("cardExpr")}</h2>`+ph.map(p=>`<div class="entry"><span class="ce">${esc(p.ce)}</span><span class="lat">${esc(translit(p.ce))}</span><span class="tr">${esc(p.fr)}</span></div>`).join("")+`</div>`;
+  if(ph.length) more+=`<div class="card"><h2>${T("cardExpr")}</h2>`+ph.map(p=>`<div class="entry"><span class="ce">${esc(p.ce)}</span><span class="lat">${esc(translit(p.ce))}</span><span class="tr">${esc(phrTr(p,dst))}</span></div>`).join("")+`</div>`;
   if(exact.length) more+=`<div class="card"><h2>${T("cardDict")}</h2>`+renderGrouped(exact.slice(0,30),dst)+`</div>`;
   if(words.length>1&&words.length<=12){
     let rows="";
@@ -655,14 +655,14 @@ function renderMain(refs,src,dst,ruTxt){
     for(const d of ds){
       const t=tl==="ru"?d.ru:tl==="en"?d.en:d.fr;
       if(t){ const k=normFr(t); if(!seen.has(k)){ seen.add(k); direct.push(t); } continue; }
-      const from=(tl!=="ru"&&d.ru)?["ru",d.ru]:(tl==="fr"&&d.en)?["en",d.en]:(tl==="en"&&d.fr)?["fr",d.fr]:null;
+      const from=(tl!=="ru"&&d.ru)?["ru",d.ru]:(tl==="fr"&&d.en)?["en",d.en]:(tl!=="fr"&&d.fr)?["fr",d.fr]:(tl==="ru"&&d.en)?["en",d.en]:null;
       if(from&&!seen.has("§"+from[1])){ seen.add("§"+from[1]); auto.push(from); }
     }
     let h=`<div class="nm-head"><span class="ce nm-word">${esc(head.ce)}</span>${accordHtml(head.ce,ds)}<span class="lat">${esc(translit(head.ce))}</span>`
       +`${head.pos?`<span class="pos">${esc(head.pos)}</span>`:""}</div><div class="senses">`;
     for(const t of direct.slice(0,8)) h+=`<div class="sense" data-t="${esc(t)}">${esc(t)}</div>`;
     for(const [sl,t] of auto.slice(0,Math.max(0,8-direct.length)))
-      h+=`<div class="sense"><span class="ru-tr" data-short="1" data-sl="${sl}" data-tl="${tl}" data-ru="${esc(t)}"><span class="lat">${sl} : ${esc(t)}</span></span></div>`;
+      h+=`<div class="sense"><span class="ru-tr" data-short="1" data-sl="${sl}" data-tl="${tl}" data-ru="${esc(t)}"><span class="lat">${lgTag(sl,t)}</span></span></div>`;
     h+=`</div>`;
     return {html:h,first:direct[0]||head.ce};
   }
@@ -780,7 +780,7 @@ $("dico-q").addEventListener("input",()=>{
 
 /* ---------- expressions ---------- */
 function phraseRow(p){
-  return `<div class="entry"><span class="ce">${esc(p.ce)}</span><span class="lat">${esc(translit(p.ce))}</span><span class="tr">${esc(p.fr)}</span></div>`;
+  return `<div class="entry"><span class="ce">${esc(p.ce)}</span><span class="lat">${esc(translit(p.ce))}</span><span class="tr">${esc(phrTr(p))}</span></div>`;
 }
 function renderPhrases(){
   const cats=[...new Set(NM_PHRASES.map(p=>p.cat))];
@@ -797,7 +797,7 @@ function situationSearch(v){
   const scored=[];
   for(const p of NM_PHRASES){
     const hayK=normFr([p.k||"",p.ke||"",p.kr||"",p.cat].join(" "));   // mots-clés de situation
-    const hayT=normFr([p.ce,p.fr].join(" "));                          // texte de la fiche
+    const hayT=normFr([p.ce,p.fr,p.ru||"",p.en||""].join(" "));                          // texte de la fiche
     const toks=hayK.split(/\s+/).concat(hayT.split(/\s+/));
     let s=0,cov=0;
     for(const w of words){
@@ -855,9 +855,10 @@ $("num-in").addEventListener("input",()=>{
   const out=$("num-out");
   if(isNaN(n)){out.textContent="";return;}
   const w=num2ce(n);
-  out.innerHTML=w?`${esc(w)} <span class="lat" style="font-weight:400">${esc(translit(w))}</span>`
-                 +(n>20&&!(n in NUM)?` <span class="hint">(forme composée générée par règle vigésimale)</span>`:"")
-               :"Nombre hors limites (0–999 999).";
+  // mot, translittération et remarque : une ligne chacun
+  out.innerHTML=w?`<span class="num-ce">${esc(w)}</span><span class="num-lat">${esc(translit(w))}</span>`
+                 +(n>20&&!(n in NUM)?`<span class="hint">${T("numRule")}</span>`:"")
+               :`<span class="hint">${T("phNum")}</span>`;
 });
 function renderNumTable(){
   const rows=[[1,"\u2014"],[2,"\u2014"],[3,"\u2014"],[4,"\u2014"],[5,"\u2014"],[6,"\u2014"],[7,"\u2014"],[8,"\u2014"],[9,"\u2014"],[10,"\u2014"],
@@ -1245,7 +1246,7 @@ const I18N={
   impDone:"Texte extrait ({n} caractères). Relisez, corrigez si besoin, puis traduisez.",
   impNone:"Aucun texte détecté. S'il s'agit d'un scan, cochez « forcer l'OCR ».",err:"Erreur : ",ocrModel:"Téléchargement du modèle OCR…",
   "cat:Directions":"Directions","cat:À l'hôtel":"À l'hôtel","cat:À table":"À table","cat:Couleurs":"Couleurs","cat:Jours et temps":"Jours et temps","cat:Loisirs":"Loisirs","cat:Faire connaissance":"Faire connaissance","cat:Famille":"Famille","cat:Santé":"Santé","cat:Achats":"Achats","cat:Urgence":"Urgence","cat:Météo et heure":"Météo et heure","cat:Salutations":"Salutations","cat:Vœux et bénédictions":"Vœux et bénédictions","cat:Hospitalité":"Hospitalité","cat:Événements de la vie":"Événements de la vie","cat:Religion et fêtes":"Religion et fêtes","cat:Respect des aînés":"Respect des aînés","cat:Voyage":"Voyage",phrQ:"Décrivez la situation… ex : quelqu\u2019un a acheté un nouvel habit",phrFound:"Expressions pour cette situation","cat:Politesse":"Politesse","cat:Base":"Base","cat:Conversation":"Conversation","cat:Langue":"Langue","cat:Sentiments":"Sentiments",
-  numN:"Nombre",numCE:"Tchétchène",numTL:"Translit.",numST:"Structure",
+  numRule:"Nombre composé automatiquement selon la règle du comptage par vingt.",numN:"Nombre",numCE:"Tchétchène",numTL:"Translit.",numST:"Structure",
   install:"Installer",copy:"Copier",copied:"Copié !",adapted1p:"adapté à la 1re personne (« je ») — ву pour un homme, ю pour une femme",badgeRule:"règle",histT:"Historique",histEmpty:"Aucun historique pour l\u2019instant.",histClear:"Effacer",ocrLow:"confiance faible : une photo droite, nette et bien éclairée d\u2019un texte imprimé donnera un bien meilleur résultat.",
   lblHand:"écriture manuscrite",advOpts:"Options",visNoKey:"L\u2019écriture manuscrite nécessite une clé Google Vision (gratuite, 1\u00a0000 images/mois). Créez-la sur console.cloud.google.com (API Vision \u2192 Identifiants \u2192 Clé API), puis collez-la ci-dessus : elle reste sur cet appareil.",
   fixedN:"{n} mot(s) corrigé(s) via le dictionnaire",langDet:"langue détectée",ocrAdv:"transcription améliorée (OCR avancé)",ocrLimit:"Limite atteinte.",ocrRetry:"Transcription incorrecte ? OCR avancé",ocrRetryHint:"Pour l\u2019écriture manuscrite ou les scans difficiles. {n} essai(s) restant(s) pour cette session.",ocrAdvRun:"OCR avancé en cours…",installHow:"Pour installer l\u2019application :\niPhone/iPad : Safari \u2192 bouton Partager \u2192 \u00ab Sur l\u2019\u00e9cran d\u2019accueil \u00bb.\nAndroid/PC : menu du navigateur \u2192 \u00ab Installer l\u2019application \u00bb.",
@@ -1279,7 +1280,7 @@ const I18N={
   impDone:"Текст извлечён ({n} знаков). Проверьте и переводите.",
   impNone:"Текст не обнаружен. Если это скан, включите «принудительный OCR».",err:"Ошибка: ",ocrModel:"Загрузка модели OCR…",
   "cat:Directions":"Направления","cat:À l'hôtel":"В гостинице","cat:À table":"За столом","cat:Couleurs":"Цвета","cat:Jours et temps":"Дни и время","cat:Loisirs":"Досуг","cat:Faire connaissance":"Знакомство","cat:Famille":"Семья","cat:Santé":"Здоровье","cat:Achats":"Покупки","cat:Urgence":"Срочные случаи","cat:Météo et heure":"Погода и время","cat:Salutations":"Приветствия","cat:Vœux et bénédictions":"Пожелания и благословения","cat:Hospitalité":"Гостеприимство","cat:Événements de la vie":"События жизни","cat:Religion et fêtes":"Религия и праздники","cat:Respect des aînés":"Уважение к старшим","cat:Voyage":"Дорога",phrQ:"Опишите ситуацию… напр.: человек купил обновку",phrFound:"Выражения для этой ситуации","cat:Politesse":"Вежливость","cat:Base":"Основное","cat:Conversation":"Разговор","cat:Langue":"Язык","cat:Sentiments":"Чувства",
-  numN:"Число",numCE:"Чеченский",numTL:"Транслит.",numST:"Структура",
+  numRule:"Число составлено автоматически по правилу счёта двадцатками.",numN:"Число",numCE:"Чеченский",numTL:"Транслит.",numST:"Структура",
   install:"Установить",copy:"Копировать",copied:"Скопировано!",adapted1p:"адаптировано к 1-му лицу («я») — ву для мужчины, ю для женщины",badgeRule:"правило",histT:"История",histEmpty:"История пока пуста.",histClear:"Очистить",ocrLow:"низкая уверенность: прямое, чёткое и хорошо освещённое фото печатного текста даст куда лучший результат.",
   lblHand:"рукописный текст",advOpts:"Параметры",visNoKey:"Для рукописного текста нужен ключ Google Vision (бесплатно, 1\u00a0000 изображений/мес). Создайте его на console.cloud.google.com и вставьте выше: он хранится на этом устройстве.",
   fixedN:"{n} слов(а) исправлено по словарю",langDet:"обнаружен язык",ocrAdv:"распознавание улучшено (продвинутый OCR)",ocrLimit:"Лимит достигнут.",ocrRetry:"Плохо распознано? Продвинутый OCR",ocrRetryHint:"Для рукописного текста и сложных сканов. Осталось {n} попыт(ок) в этой сессии.",ocrAdvRun:"Продвинутый OCR…",installHow:"Установка приложения:\niPhone/iPad: Safari \u2192 Поделиться \u2192 \u00abНа экран \u00abДомой\u00bb\u00bb.\nAndroid/ПК: меню браузера \u2192 \u00abУстановить приложение\u00bb.",
@@ -1313,7 +1314,7 @@ const I18N={
   impDone:"Text extracted ({n} chars). Review, then translate.",
   impNone:"No text detected. If it is a scan, enable “force OCR”.",err:"Error: ",ocrModel:"Downloading OCR model…",
   "cat:Directions":"Directions","cat:À l'hôtel":"At the hotel","cat:À table":"At the table","cat:Couleurs":"Colours","cat:Jours et temps":"Days & time","cat:Loisirs":"Leisure","cat:Faire connaissance":"Meeting people","cat:Famille":"Family","cat:Santé":"Health","cat:Achats":"Shopping","cat:Urgence":"Emergency","cat:Météo et heure":"Weather & time","cat:Salutations":"Greetings","cat:Vœux et bénédictions":"Wishes & blessings","cat:Hospitalité":"Hospitality","cat:Événements de la vie":"Life events","cat:Religion et fêtes":"Religion & holidays","cat:Respect des aînés":"Respect for elders","cat:Voyage":"Travel",phrQ:"Describe the situation… e.g. someone bought new clothes",phrFound:"Phrases for this situation","cat:Politesse":"Politeness","cat:Base":"Basics","cat:Conversation":"Conversation","cat:Langue":"Language","cat:Sentiments":"Feelings",
-  numN:"Number",numCE:"Chechen",numTL:"Translit.",numST:"Structure",
+  numRule:"Number built automatically with the counting-by-twenties rule.",numN:"Number",numCE:"Chechen",numTL:"Translit.",numST:"Structure",
   install:"Install",copy:"Copy",copied:"Copied!",adapted1p:"adapted to 1st person (\u201cI\u201d) \u2014 ву for a man, ю for a woman",badgeRule:"rule",histT:"History",histEmpty:"No history yet.",histClear:"Clear",ocrLow:"low confidence: a straight, sharp, well-lit photo of printed text will work much better.",
   lblHand:"handwriting",advOpts:"Options",visNoKey:"Handwriting needs a Google Vision key (free, 1,000 images/month). Create it at console.cloud.google.com and paste it above: it stays on this device.",
   fixedN:"{n} word(s) corrected via the dictionary",langDet:"detected language",ocrAdv:"transcription improved (advanced OCR)",ocrLimit:"Limit reached.",ocrRetry:"Bad transcription? Advanced OCR",ocrRetryHint:"For handwriting or difficult scans. {n} attempt(s) left this session.",ocrAdvRun:"Advanced OCR…",installHow:"To install the app:\niPhone/iPad: Safari \u2192 Share \u2192 \u201cAdd to Home Screen\u201d.\nAndroid/PC: browser menu \u2192 \u201cInstall app\u201d.",
@@ -1378,7 +1379,7 @@ set("sub-title","sub");set("lbl-imp-lang","docLang");set("lbl-ocr","ocrForce");
   // résultats déjà affichés : on les refait dans la nouvelle langue
   const to=$("trad-out");
   if(to&&to.children.length&&$("trad-in").value.trim()&&typeof doTranslate==="function") doTranslate();
-  for(const id of ["dico-q","phr-q"]){ const e=$(id); if(e&&e.value.trim()) e.dispatchEvent(new Event("input")); }
+  for(const id of ["dico-q","phr-q","num-in"]){ const e=$(id); if(e&&e.value.trim()) e.dispatchEvent(new Event("input")); }
 }
 (function(){
   const sel=$("ui-lang"); if(!sel) return;
