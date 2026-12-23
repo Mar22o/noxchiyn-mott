@@ -1316,7 +1316,9 @@ const I18N={
   phNum:"Терахь язде (0–999 999)",impTrad:"ХӀара йоза гочде →",sub:"Нохчийн мотт · нохчийн гочдархо",
   lnFr:"Французийн",lnCe:"Нохчийн",lnRu:"Оьрсийн",lnEn:"Ингалсан",
   docLang:"Документан мотт:",cardDict:"Дошам",cardExpr:"Аларш",badgeDict:"дошам",
-  "cat:Directions":"АгӀонаш","cat:À l'hôtel":"ХьешацӀа","cat:À table":"Кхача","cat:Couleurs":"Беснаш","cat:Jours et temps":"Денош а, хан а","cat:Loisirs":"Синкъерам","cat:Faire connaissance":"Вовшахкхетар","cat:Famille":"Доьзал","cat:Santé":"Могашалла","cat:Achats":"Эцар","cat:Urgence":"ГӀо","cat:Météo et heure":"Хенан хӀоттам","cat:Salutations":"Маршалла","cat:Hospitalité":"Хьошалла","cat:Voyage":"Некъ","cat:Langue":"Мотт",numCE:"Нохчийн",numN:"Терахь"}
+  "cat:Directions":"АгӀонаш","cat:À l'hôtel":"ХьешацӀа","cat:À table":"Кхача","cat:Couleurs":"Беснаш","cat:Jours et temps":"Денош а, хан а","cat:Loisirs":"Синкъерам","cat:Faire connaissance":"Вовшахкхетар","cat:Famille":"Доьзал","cat:Santé":"Могашалла","cat:Achats":"Эцар","cat:Urgence":"ГӀо","cat:Météo et heure":"Хенан хӀоттам","cat:Salutations":"Маршалла","cat:Hospitalité":"Хьошалла","cat:Voyage":"Некъ","cat:Langue":"Мотт",numCE:"Нохчийн",numN:"Терахь",
+  // textes tchétchènes fournis par l'auteur du site : ne pas modifier
+  suggBtn:"💡 Тадар ала",reportBtn:"⚠ Вон перевод",projTitle:"Вайн меттан дуьхьа болх.",projText:"ХӀара гочдархо коммерцин йоцу проект ю. Вайн мотт а, вайн тӀаьхье а ларъярхьама кхоьллина ю иза. Цу тӀехь гӀалаташ хила тарло, ткъа тхо шун гӀоьнна тӀетевжина ду: хӀора гочдар чекхдаьлча, «тадар ала» я «вон перевод» тӀе а таӀийна, хьайн комментарий дӀакхачае тхуна. Баркалла!"}
 };
 function T(k){
   const l=I18N[CURLANG]||{};
