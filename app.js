@@ -1341,7 +1341,6 @@ function T(k){
   if(CURLANG==="ce"&&I18N.ru[k]!==undefined) return I18N.ru[k];
   return I18N.fr[k]!==undefined?I18N.fr[k]:k;
 }
-const UPDATED="2026-12-23";                            // date de la dernière mise à jour, affichée en bas de page
 function applyLang(l){
   CURLANG=l;
   document.documentElement.lang=(l==="ce"?"ce":l);
@@ -1368,9 +1367,6 @@ set("sub-title","sub");set("lbl-imp-lang","docLang");set("lbl-ocr","ocrForce");
   if(typeof renderNumTable==="function") renderNumTable();
   if(typeof renderGram==="function") renderGram();
   const ab=$("about-out"); if(ab) ab.innerHTML=T("aboutHtml").replace(/{MAIL}/g,(window.NM_REPORT_EMAIL||""));
-  const up=$("upd"); if(up){ const lc=l==="ce"?"ru":l;     // « Mis à jour en … » : signe que le projet est suivi
-    up.textContent=({fr:"Mis à jour : ",ru:"Обновлено: ",en:"Updated: "})[lc]
-      +new Date(UPDATED+"T12:00:00").toLocaleDateString(lc,{month:"long",year:"numeric"}); }
   set("proj-title","projTitle"); set("proj-text","projText");
   // infobulles et textes d'aide
   const tt=(sel,k)=>document.querySelectorAll(sel).forEach(e=>{e.title=T(k);});
