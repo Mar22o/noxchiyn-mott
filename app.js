@@ -232,6 +232,73 @@ async function fillRuGloss(root){
   }
 }
 
+/* ---------- mots tchétchènes identiques au mot russe (emprunts) ---------- */
+const ruKey=s=>(s||"").toLowerCase().replace(/\u0301/g,"").replace(/ё/g,"е").replace(/[^а-яӏӀ-]+/g," ").trim();
+// mots partagés venus de l'arabe, du persan ou du turc : ce ne sont pas des emprunts au russe
+const NOT_RU=new Set("аллах ислам имам сунна халиф халифат наиб шейх коран хадис шариат тейп базар хан шах бей бай адат".split(" "));
+// mot russe -> autre mot tchétchène de même sens. Paires tirées du dictionnaire et choisies une par une :
+// un choix automatique donnerait des contresens (стол « table » -> пхьор « souper »).
+const RU_ALT=new Map("алфавит:абат анализ:таллам активист:жигархо ашуг:илланча базис:лард букварь:абат вариант:кеп вахтер:хехо вертолет:беркема вентилятор:мохтухург выключатель:дӀаяйоург выставка:гойтийла генерал:инарла гигиена:уьнахцӀано гражданин:бахархо группа:тоба дезертир:деддарг дефект:айп диалог:къамел дисциплина:низам диспут:къовсам договор:чӀагӀам контракт:чӀагӀам доктор:лор заповедник:лардойла защита:лардар защитник:лардархо июнь:мангал-бутт император:паччахь инициатор:дӀадолийнарг инструктор:хьехамхо инструмент:гӀирс искусство:исбаьхьалла итог:жамӀ издательство:арахоьцийла канат:муш картон:мужалт квартира:петар коллега:накъост коллекционер:гулдархо коммерсант:совдегар компаньон:накъост корабль:кема король:паччахь купец:совдегар курьер:хьадалча книга:жайна летчик:кеманхо пилот:кеманхо магазин:туька максимум:лаккхара минимум:лаххара маляр:басарча мастер:пхьар материал:коьчал художник:исбаьхьалча мораль:гӀиллакх моряк:хӀордахо матрос:хӀордахо монарх:паччахь нефть:мехкадаьтта организатор:вовшахтохархо оратор:къамелча поезд:цӀерпошт патруль:гӀарол педагог:хьехархо учитель:хьехархо учительница:хьехархо ученик:дешархо писатель:яздархо писательница:яздархо перевод:гоч пример:масал приказ:омра природа:Ӏалам приз:совгӀат сувенир:совгӀат провокатор:питанхо пограничник:дозанхо повар:кхачанхо поэт:илланча пресса:зорба район:кӀошт ремесленник:пхьар свеча:чӀурам словарь:дошам символ:билгало эмблема:билгало специалист:говзанча стих:байт талант:похӀма треугольник:кхосаберг творчество:кхолларалла туалет:хьаштагӀа форма:кеп фундамент:лард центр:юкъ цифра:терахь шахтер:кӀорабаккхархо шеф:куьйгалхо шофер:лелорхо эпоха:зама эра:зама эксперимент:зер юмор:забар юморист:забарча магнит:мисарболат образ:васт орган:меже партнер:накъост система:къепе совет:кхеташо справка:хаам сигнал:хаам".split(" ").map(x=>x.split(":")));
+// sens russes connus d'un mot tchétchène (noms de lieux exclus)
+function ruSenses(w){
+  const out=new Set();
+  for(const ref of idxCe.get(norm(w))||[]){
+    const e=ref.t==="w"?W[ref.i]:R[ref.i];
+    if(e.s==="toponyme"||e.s==="officiel") continue;
+    tokens(cleanG(e.r)).forEach(t=>out.add(ruKey(t)));
+  }
+  return out;
+}
+// même écriture ET même sens que le mot russe. ruTxt : traduction russe de la demande, si on l'a.
+// (да « père » s'écrit comme le russe да « oui » : sens différent, donc pas signalé)
+function isRuSame(w,ruTxt){
+  const k=ruKey(w);
+  if(k.length<3||/[\sӏ]/.test(k)||NOT_RU.has(k)) return false;
+  return ruSenses(w).has(k)||(!!ruTxt&&ruKey(ruTxt)===k);
+}
+// mots d'une phrase identiques au russe
+function ruSameInText(text,ruTxt){
+  const ruW=new Set(ruKey(ruTxt).split(" ").filter(Boolean)), out=[], seen=new Set();
+  // le mot doit aussi être dans la traduction russe (à la terminaison près) : évite « сан » (mon) pris pour сан « dignité »
+  const inRu=k=>!ruW.size?k.length>=5:ruW.has(k)||(k.length>=5&&[...ruW].some(r=>r.startsWith(k.slice(0,-1))));
+  const re=/[а-яёӏ-]+/gi; let m;
+  while((m=re.exec(text))){
+    const w=m[0], k=ruKey(w);
+    const start=!/[^\s«"(—-]/.test(text.slice(0,m.index).split(/[.!?…\n]/).pop());
+    if(seen.has(k)||(!start&&/^[А-ЯЁӀ]/.test(w))) continue;     // majuscule en milieu de phrase : nom propre
+    if((isRuSame(w)&&inRu(k))||(!start&&k.length>=4&&!NOT_RU.has(k)&&ruW.has(k)&&!idxCe.has(norm(w)))){ seen.add(k); out.push(w.toLowerCase()); }
+  }
+  return out;
+}
+const ruNote=()=>`<p class="nm-runote">⚠ ${T("ruSame")}</p>`;
+function ruNotePhrase(list){
+  if(!list.length) return "";
+  return `<p class="nm-runote">⚠ ${T("ruSameList")} `+list.slice(0,12).map(w=>{ const alt=RU_ALT.get(ruKey(w));
+    return `<span class="ce">${esc(w)}</span>`+(alt?` (→ <span class="ce">${esc(alt)}</span>)`:""); }).join(", ")+`</p>`;
+}
+// liste de mots tchétchènes : mot(s) tchétchène(s) d'abord, mot identique au russe ensuite, avec la note.
+// items : [{ce,cls_n}] ; ruFirst : ne pas faire passer devant les mots dont le sens n'est pas vérifié (demande en russe)
+function renderCeWords(items,ruTxt,unsure){
+  const same=[],nat=[],have=new Set(items.map(d=>norm(d.ce)));
+  for(const d of items) (isRuSame(d.ce,ruTxt)?same:nat).push(d);
+  const alts=[];
+  for(const d of same){ const alt=RU_ALT.get(ruKey(d.ce)); if(!alt) continue;
+    const i=nat.findIndex(x=>norm(x.ce)===norm(alt));
+    if(i>=0) alts.push(nat.splice(i,1)[0]);
+    else if(!have.has(norm(alt))){ have.add(norm(alt));
+      const c=(idxCe.get(norm(alt))||[]).map(refData).find(x=>x.cls_n); alts.push({ce:alt,cls_n:c?c.cls_n:""}); }
+  }
+  const row=d=>{ const ci=classInfo(d.cls_n);
+    return `<div class="sense nm-ceword"><span class="ce nm-word">${esc(d.ce)}</span> <span class="lat">${esc(translit(d.ce))}</span>`
+      +`${ci?` <span class="pos">cl. ${esc(ci.sg.p)}</span>`:""}</div>`; };
+  const s=same.slice(0,2), room=6-s.length;
+  const before=(unsure&&s.length?alts:[...alts,...nat]).slice(0,room);
+  const after=(unsure&&s.length?nat:[]).slice(0,room-before.length);
+  const all=[...before,...s,...after];
+  return {html:`<div class="senses">`+before.map(row).join("")+s.map(row).join("")+(s.length?ruNote():"")+after.map(row).join("")+`</div>`,
+    first:all[0]?all[0].ce:"", all:all.map(d=>d.ce+(s.includes(d)?" (= russe)":"")).join(" / "), same:s.length, alts:alts.length};
+}
+
 /* ---------- MT en ligne : pivot russe + correction anti-russe ---------- */
 async function gtx(sl,tl,q){
   const r=await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(q)}`);
@@ -341,41 +408,44 @@ async function sendReport(payload){
   const j=await r.json().catch(()=>({}));
   if(!(j&&(j.success===true||j.success==="true"))) throw new Error((j&&j.message)||"fail");
 }
-function reportBtn(){
-  // bouton + petit formulaire dans la page (remarque libre + e-mail facultatif pour pouvoir répondre)
-  const w=document.createElement("div"); w.className="report-wrap";
-  const b=document.createElement("button");
-  b.className="copy-btn report-btn"; b.textContent=T("reportBtn");
-  w.appendChild(b);
-  b.addEventListener("click",()=>{
-    if(!lastTrans||w.querySelector(".report-form")) return;
+function reportBtns(box){
+  // deux boutons, un même formulaire dans la page (remarque + e-mail facultatif pour pouvoir répondre)
+  const mk=(kind,cls)=>{ const b=document.createElement("button"); b.type="button";
+    b.className="copy-btn "+cls; b.textContent=T(kind==="sugg"?"suggBtn":"reportBtn");
+    b.addEventListener("click",()=>open(kind)); box.appendChild(b); return b; };
+  const btns=[mk("sugg","sugg-btn"),mk("bad","report-btn")];
+  const show=v=>btns.forEach(b=>{b.hidden=!v;});
+  function open(kind){
+    if(!lastTrans||box.querySelector(".report-form")) return;
+    const sugg=kind==="sugg";
     const snap={...lastTrans};                       // la traduction concernée, figée au moment du clic
     const f=document.createElement("form"); f.className="report-form";
-    f.innerHTML=`<label>${T("reportAsk")}<textarea rows="4" maxlength="3000" name="note"></textarea></label>
+    f.innerHTML=`<label>${T(sugg?"suggAsk":"reportAsk")}<textarea rows="${sugg?5:4}" maxlength="3000" name="note"${sugg?` placeholder="${esc(T("suggPh"))}"`:""}></textarea></label>
       <label>${T("reportMail")}<input type="email" name="mail" maxlength="200" autocomplete="email" placeholder="${T("phMail")}"></label>
-      <div class="report-actions"><button type="submit" class="copy-btn report-btn">${T("reportSend")}</button>
+      <div class="report-actions"><button type="submit" class="copy-btn ${sugg?"sugg-btn":"report-btn"}">${T("reportSend")}</button>
       <button type="button" class="copy-btn report-cancel">${T("reportCancel")}</button></div>
       <p class="hint report-status"></p>`;
-    w.appendChild(f); b.hidden=true; f.querySelector("textarea").focus();
-    f.querySelector(".report-cancel").addEventListener("click",()=>{ f.remove(); b.hidden=false; });
+    box.appendChild(f); show(false); f.querySelector("textarea").focus();
+    f.querySelector(".report-cancel").addEventListener("click",()=>{ f.remove(); show(true); });
     f.addEventListener("submit",async ev=>{
       ev.preventDefault();
       const note=f.note.value.trim(), mail=f.mail.value.trim();
       const st=f.querySelector(".report-status"), sb=f.querySelector("button[type=submit]");
+      if(sugg&&!note){ st.textContent=T("suggEmpty"); f.note.focus(); return; }
       if(mail&&!f.mail.checkValidity()){ st.textContent=T("reportMailBad"); return; }
       sb.disabled=true; st.textContent=T("reportSending");
-      const payload={_subject:"Noxchiyn Mott — signalement de traduction",_template:"box",
+      const payload={_subject:sugg?"Noxchiyn Mott — suggestion d'amélioration":"Noxchiyn Mott — mauvaise traduction signalée",_template:"box",
+        "Type":sugg?"Suggestion d'amélioration":"Mauvaise traduction",
         "Texte saisi":snap.q, "De":snap.src, "Vers":snap.dst,
         "Traduction affichée":snap.out||"(non disponible)",
         "Remarque / bonne traduction":note||"(aucune)",
         "E-mail de la personne":mail||"(non fourni)",
         "Page":location.href, "Date":new Date().toLocaleString("fr-CH")};
       if(mail){ payload.email=mail; payload._replyto=mail; }   // « Répondre » dans la boîte mail renvoie à la personne
-      try{ await sendReport(payload); f.innerHTML=`<p class="hint">✓ ${T("reportOk")}</p>`; }
+      try{ await sendReport(payload); f.innerHTML=`<p class="hint">✓ ${T(sugg?"suggOk":"reportOk")}</p>`; }
       catch(e){ st.textContent=T("reportErr"); sb.disabled=false; }
     });
-  });
-  return w;
+  }
 }
 
 /* ---------- bouton copier ---------- */
@@ -515,29 +585,30 @@ async function doTranslate(){
   if(latRead) main.insertAdjacentHTML("beforeend",`<p class="hint" style="margin-top:0">${T("latRead")} <span class="ce">${esc(latRead)}</span></p>`);
   const exact=dedupe(lookup(q,src).exact);              // mot exact seulement (pas de mots « qui commencent pareil »)
   const phEx=phraseExact(q,src==="ce"?"ce":"fr");       // expression identique à la saisie
-  let copyText="";
+  let copyText="", shown="";
   if(exact.length){
-    const r=renderMain(exact,src,dst); main.insertAdjacentHTML("beforeend",r.html); copyText=r.first;
+    const r=renderMain(exact,src,dst,dst==="ce"?await ruOfQuery(exact,q,src):""); main.insertAdjacentHTML("beforeend",r.html); copyText=r.first; shown=r.all||"";
   }else if(phEx.length){
     main.insertAdjacentHTML("beforeend",phEx.slice(0,3).map(p=>(src==="ce")
       ?`<p class="nm-big">${esc(p.fr)}</p>`
       :`<p class="nm-big ce">${esc(p.ce)}</p><p class="lat">${esc(translit(p.ce))}</p>`).join(""));
     copyText=src==="ce"?phEx[0].fr:phEx[0].ce;
+    if(src!=="ce") main.insertAdjacentHTML("beforeend",ruNotePhrase(ruSameInText(phEx.slice(0,3).map(p=>p.ce).join(". "),"")));
   }else{
     main.insertAdjacentHTML("beforeend",`<p class="hint">${T("mtQuery")}</p>`);
     try{ const mt=await machineTranslate(q,src,dst);
       main.innerHTML=(latRead?`<p class="hint" style="margin-top:0">${T("latRead")} <span class="ce">${esc(latRead)}</span></p>`:"")
-        +mt.html+`<p class="hint nm-src">${T("cardMT")}</p>`;
-      copyText=mt.text;
+        +mt.html+(mt.fromDict?"":`<p class="hint nm-src">${T("cardMT")}</p>`);
+      copyText=mt.text; shown=mt.all||"";
     }catch(e){
       const gl=`https://translate.google.com/?sl=${src}&tl=${dst}&text=${encodeURIComponent(q)}`;
       main.innerHTML=`<p class="hint">${T("mtOffline")} <a href="${gl}" target="_blank" rel="noopener noreferrer">${T("mtOpen")}</a></p>`;
     }
   }
-  lastTrans.out=copyText||"";
+  lastTrans.out=shown||copyText||"";
   const act=document.createElement("div"); act.className="nm-actions";
   if(copyText) act.appendChild(copyBtn(copyText));
-  act.appendChild(reportBtn()); main.appendChild(act);
+  reportBtns(act); main.appendChild(act);
   fillRuGloss(main);
   // ===== 2. plus de détails (fermé par défaut) =====
   const det=document.createElement("details"); det.className="nm-more";
@@ -562,7 +633,7 @@ async function doTranslate(){
   }
 }
 // en-tête + sens numérotés, dans la langue demandée seulement
-function renderMain(refs,src,dst){
+function renderMain(refs,src,dst,ruTxt){
   const ds=refs.map(refData);
   if(src==="ce"){
     const head=ds.find(d=>d.pos||d.cls_n)||ds[0], ci=classInfo(head.cls_n);
@@ -585,13 +656,15 @@ function renderMain(refs,src,dst){
   // fr/en/ru -> tchétchène : les mots tchétchènes correspondants
   const groups=new Map();
   for(const d of ds){ const k=norm(d.ce); if(!groups.has(k)) groups.set(k,d); }
-  let h=`<div class="senses">`, first="";
-  for(const d of [...groups.values()].slice(0,6)){
-    const ci=classInfo(d.cls_n); if(!first) first=d.ce;
-    h+=`<div class="sense nm-ceword"><span class="ce nm-word">${esc(d.ce)}</span> <span class="lat">${esc(translit(d.ce))}</span>`
-      +`${ci?` <span class="pos">cl. ${esc(ci.sg.p)}</span>`:""}</div>`;
-  }
-  return {html:h+`</div>`,first:first};
+  return renderCeWords([...groups.values()],ruTxt,src==="ru");
+}
+// traduction russe de la demande, seulement si un mot trouvé n'a aucun sens russe dans le dictionnaire
+async function ruOfQuery(refs,q,src){
+  if(src==="ru") return q;
+  if(src==="ce") return "";
+  const need=refs.map(refData).some(d=>{ const k=ruKey(d.ce); return k.length>=3&&!/[\sӏ]/.test(k)&&!CE_MARKS.test(d.ce)&&!ruSenses(d.ce).size; });
+  if(!need) return "";
+  return Promise.race([gtx(src,"ru",q).catch(()=>""),new Promise(r=>setTimeout(()=>r(""),2500))]);
 }
 function phraseExact(q,src){
   const ce=(src==="ce"), key=wordsOf(q,ce).join(" ");
@@ -602,8 +675,8 @@ function phraseExact(q,src){
 async function machineTranslate(q,src,dst){
   const qmt=q.length>1800?q.slice(0,1800):q; // limite de l'API
   const direct=await gtx(src,dst,qmt).catch(()=>null);
-  let pivot=null;
-  if(src!=="ru"&&dst!=="ru"){ try{ pivot=await gtx("ru",dst,await gtx(src,"ru",qmt)); }catch(e){} }
+  let pivot=null, ruTxt=src==="ru"?qmt:"";
+  if(src!=="ru"&&dst!=="ru"){ try{ ruTxt=await gtx(src,"ru",qmt); pivot=await gtx("ru",dst,ruTxt); }catch(e){} }
   if(!direct&&!pivot) throw new Error("aucune réponse");
   if(dst==="ce"){
     const cands=[direct,pivot].filter(Boolean).map(t=>[t,analyzeCe(t)]);
@@ -611,7 +684,15 @@ async function machineTranslate(q,src,dst){
     cands.sort((a,b)=>(a[1].leaks+a[1].unknown)-(b[1].leaks+b[1].unknown));
     const ana=await fixLeaksOnline(cands[0][1]);
     ana.text=(await enforceDict(ana.text,q,src)).replace(/\s+([.,!?;:…])/g,"$1");
-    return {text:ana.text,html:`<p class="nm-big ce">${esc(ana.text)}</p><p class="lat">${esc(translit(ana.text))}</p>`};
+    // un seul mot, identique au russe : autre mot tchétchène d'abord s'il existe, puis la note
+    const one=ana.text.replace(/[.!?…]+$/,"").trim();
+    const proper=/^[А-ЯЁ]/.test(ruTxt)&&!/^[A-ZÀ-ÝА-ЯЁ]/.test(q);    // nom propre (ville, pays…)
+    if(one&&!/\s/.test(one)&&!proper&&!(/^[A-ZÀ-ÝА-ЯЁ]/.test(q)&&!ruSenses(one).has(ruKey(one)))&&isRuSame(one,ruTxt.replace(/[.!?…]+$/,""))){
+      const r=renderCeWords([{ce:one.toLowerCase(),cls_n:""}],ruTxt,false);
+      return {text:r.first,all:r.all,html:r.html,fromDict:r.alts>0};
+    }
+    return {text:ana.text,html:`<p class="nm-big ce">${esc(ana.text)}</p><p class="lat">${esc(translit(ana.text))}</p>`
+      +(/\s/.test(one)?ruNotePhrase(ruSameInText(ana.text,ruTxt)):"")};
   }
   const m=direct||pivot;
   return {text:m,html:`<p class="nm-big">${esc(m)}</p>${isCyr(m)?`<p class="lat">${esc(translit(m))}</p>`:""}`};
@@ -1137,7 +1218,7 @@ const I18N={
   phrasesHint:"Expressions attestées dans les manuels. Le tchétchène distingue l'interlocuteur homme (ву) et femme (ю).",
   numHint:"Le tchétchène compte en base 20 : 30 = « vingt et dix », 40 = « deux-vingts »…",
   space:"espace",cardExpr:"Expressions",cardDict:"Dictionnaire",cardWbw:"Mot à mot",
-  cardNear:"Expressions proches du sens",viaRu:"via le russe",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit automatiquement depuis le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
+  cardNear:"Expressions proches du sens",viaRu:"via le russe",ruSame:"Identique au mot russe : probablement un emprunt, pas un mot d'origine tchétchène.",ruSameList:"Mots identiques au russe :",suggBtn:"💡 Suggérer une amélioration",suggAsk:"Votre suggestion :",suggPh:"Proposez une meilleure traduction, un autre sens de ce mot, ou dites-nous si ce mot vient du russe et quel est le vrai mot tchétchène…",suggOk:"Merci ! Votre suggestion a été envoyée.",suggEmpty:"Écrivez d'abord votre suggestion.",projTitle:"Un projet pour notre langue",projText:"Ce traducteur est à but non lucratif. Il a été créé pour préserver notre langue et notre patrimoine. Il peut contenir des erreurs, et nous comptons sur vous pour nous les signaler : après chaque traduction, cliquez sur « Suggérer une amélioration » ou « Mauvaise traduction » pour nous envoyer vos remarques. Баркалла !",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit automatiquement depuis le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
   mtQuery:"Interrogation de Google Translate (directe + pivot russe)…",
   mtWarn:"⚠ Qualité limitée pour le tchétchène — vérifiez les mots importants avec le dictionnaire.",
   mtRaw:"Version brute de Google",mtOther:"Autre version",mtSubs:"✔ Mots russes laissés par Google, remplacés : ",
@@ -1171,7 +1252,7 @@ const I18N={
   phrasesHint:"Выражения из учебников. Чеченский различает собеседника-мужчину (ву) и женщину (ю).",
   numHint:"Чеченский счёт — двадцатеричный: 30 = «двадцать и десять», 40 = «два-двадцать»…",
   space:"пробел",cardExpr:"Выражения",cardDict:"Словарь",cardWbw:"Пословно",
-  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"автоматический перевод с русского",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
+  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",ruSame:"Совпадает с русским словом: вероятно, заимствование, а не исконно чеченское слово.",ruSameList:"Слова, совпадающие с русскими:",suggBtn:"💡 Предложить улучшение",suggAsk:"Ваше предложение:",suggPh:"Предложите лучший перевод, другое значение этого слова или напишите, если слово пришло из русского и каково настоящее чеченское слово…",suggOk:"Спасибо! Ваше предложение отправлено.",suggEmpty:"Сначала напишите ваше предложение.",projTitle:"Проект ради нашего языка",projText:"Этот переводчик — некоммерческий проект. Он создан, чтобы сохранить наш язык и наше наследие. В нём могут быть ошибки, и мы рассчитываем на вашу помощь: после каждого перевода нажмите «Предложить улучшение» или «Плохой перевод» и отправьте нам своё замечание. Баркалла!",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"автоматический перевод с русского",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
   mtQuery:"Запрос к Google Translate (прямой + через русский)…",
   mtWarn:"⚠ Качество перевода для чеченского ограничено — проверяйте важные слова по словарю.",
   mtRaw:"Исходный вариант Google",mtOther:"Другой вариант",mtSubs:"✔ Оставленные Google русские слова заменены: ",
@@ -1205,7 +1286,7 @@ const I18N={
   phrasesHint:"Phrases attested in textbooks. Chechen distinguishes a male (ву) and a female (ю) addressee.",
   numHint:"Chechen counts in base 20: 30 = “twenty and ten”, 40 = “two-twenties”…",
   space:"space",cardExpr:"Phrases",cardDict:"Dictionary",cardWbw:"Word by word",
-  cardNear:"Expressions close in meaning",viaRu:"via Russian",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"machine-translated from Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
+  cardNear:"Expressions close in meaning",viaRu:"via Russian",ruSame:"Identical to the Russian word: probably a loanword, not a word of Chechen origin.",ruSameList:"Words identical to Russian:",suggBtn:"💡 Suggest an improvement",suggAsk:"Your suggestion:",suggPh:"Suggest a better translation, another meaning of this word, or tell us if this word comes from Russian and what the real Chechen word is…",suggOk:"Thank you! Your suggestion was sent.",suggEmpty:"Please write your suggestion first.",projTitle:"A project for our language",projText:"This translator is a non-profit project. It was created to preserve our language and our heritage. It may contain mistakes, and we count on you to report them: after each translation, click “Suggest an improvement” or “Bad translation” to send us your remarks. Баркалла!",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"machine-translated from Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
   mtQuery:"Querying Google Translate (direct + Russian pivot)…",
   mtWarn:"⚠ Limited quality for Chechen — check important words in the dictionary.",
   mtRaw:"Google's raw version",mtOther:"Other version",mtSubs:"✔ Russian words left by Google, replaced: ",
@@ -1268,6 +1349,7 @@ set("sub-title","sub");set("lbl-imp-lang","docLang");set("lbl-ocr","ocrForce");
   if(typeof renderNumTable==="function") renderNumTable();
   if(typeof renderGram==="function") renderGram();
   const ab=$("about-out"); if(ab) ab.innerHTML=T("aboutHtml").replace(/{MAIL}/g,(window.NM_REPORT_EMAIL||""));
+  set("proj-title","projTitle"); set("proj-text","projText");
   // infobulles et textes d'aide
   const tt=(sel,k)=>document.querySelectorAll(sel).forEach(e=>{e.title=T(k);});
   tt("#ui-lang","tUiLang"); tt("#btn-theme","tTheme"); tt("#swap","tSwap"); tt("#btn-cursive","tCursive");
