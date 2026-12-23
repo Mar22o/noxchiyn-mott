@@ -136,6 +136,7 @@ function classInfo(k){
 const NM_CLS=window.NM_CLS||{};
 function accord(ce,ds){
   if(/[ ,]/.test(String(ce).trim())) return "";   // un mot seul uniquement
+  const fix=(window.NM_CLS_FIX||{})[norm(ce)]; if(fix) return fix;   // corrigé par l'auteur : passe avant Wiktionary
   const set=new Set();
   for(const d of ds||[]) for(const k of String(d.cls_n||"").split("/")){ const ci=classInfo(k.trim()); if(ci) set.add(ci.sg.c); }
   return set.size?["ву","ю","бу","ду"].filter(x=>set.has(x)).join(" / "):(NM_CLS[norm(ce)]||"");
