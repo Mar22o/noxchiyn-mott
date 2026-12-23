@@ -1,12 +1,12 @@
 {
-  "name": "Noxchiyn Mott — traducteur tchétchène",
+  "name": "Noxchiyn Mott — Нохчийн мотт",
   "short_name": "Noxchiyn Mott",
-  "description": "Traducteur et dictionnaire tchétchène ↔ français",
+  "description": "Нохчийн · Русский · Français · English",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f7f6f2",
   "theme_color": "#0f5c33",
-  "lang": "fr",
+  "lang": "ce",
   "icons": [
     {"src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
