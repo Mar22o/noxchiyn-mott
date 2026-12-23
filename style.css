@@ -252,6 +252,7 @@ body.dark input,body.dark textarea,body.dark select{color-scheme:dark}
 /* résultat de traduction court + détails repliés */
 .nm-main .nm-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
 .nm-word{font-size:1.45rem;font-weight:700}
+.nm-acc{color:var(--mut);font-weight:400;font-size:1rem;white-space:nowrap}
 .nm-big{font-size:1.4rem;line-height:1.35;font-weight:600;margin:0 0 4px}
 .nm-main .senses{counter-reset:nm}
 .nm-main .sense{padding:3px 0;border:0}

@@ -124,6 +124,17 @@ function classInfo(k){
   return {sg:sg, pl:p?CLS_LET[p[1]]:null, code:s};
 }
 
+// accord affiché à côté d'un mot : « ду », « ву / ю »… ds : entrées du mot (refData). "" si inconnu.
+// Wiktionary d'abord, sinon data/classes.js. Seulement dans le résultat d'un mot traduit : ni phrases, ni dictionnaire, ni textes du site.
+const NM_CLS=window.NM_CLS||{};
+function accord(ce,ds){
+  if(/[ ,]/.test(String(ce).trim())) return "";   // un mot seul uniquement
+  const set=new Set();
+  for(const d of ds||[]) for(const k of String(d.cls_n||"").split("/")){ const ci=classInfo(k.trim()); if(ci) set.add(ci.sg.c); }
+  return set.size?["ву","ю","бу","ду"].filter(x=>set.has(x)).join(" / "):(NM_CLS[norm(ce)]||"");
+}
+const accordHtml=(ce,ds)=>{ const a=accord(ce,ds); return a?` <span class="ce nm-acc">(${a})</span>`:""; };
+
 const SRC_LBL={"tchetchene.free.fr":"tchetchene.free.fr","waynakh":"Waynakh","ling073":"LING073",
   "ruwikt":"Wiktionary (ru)","diasporaTR":"diaspora TR"};
 function cleanG(s,head){
@@ -288,9 +299,9 @@ function renderCeWords(items,ruTxt,unsure){
     else if(!have.has(norm(alt))){ have.add(norm(alt));
       const c=(idxCe.get(norm(alt))||[]).map(refData).find(x=>x.cls_n); alts.push({ce:alt,cls_n:c?c.cls_n:""}); }
   }
-  const row=d=>{ const ci=classInfo(d.cls_n);
-    return `<div class="sense nm-ceword"><span class="ce nm-word">${esc(d.ce)}</span> <span class="lat">${esc(translit(d.ce))}</span>`
-      +`${ci?` <span class="pos">cl. ${esc(ci.sg.p)}</span>`:""}</div>`; };
+  const row=d=>{
+    return `<div class="sense nm-ceword"><span class="ce nm-word">${esc(d.ce)}</span>${accordHtml(d.ce,(idxCe.get(norm(d.ce))||[]).map(refData))} <span class="lat">${esc(translit(d.ce))}</span>`
+      +`</div>`; };
   const s=same.slice(0,2), room=6-s.length;
   const before=(unsure&&s.length?alts:[...alts,...nat]).slice(0,room);
   const after=(unsure&&s.length?nat:[]).slice(0,room-before.length);
@@ -638,7 +649,7 @@ async function doTranslate(){
 function renderMain(refs,src,dst,ruTxt){
   const ds=refs.map(refData);
   if(src==="ce"){
-    const head=ds.find(d=>d.pos||d.cls_n)||ds[0], ci=classInfo(head.cls_n);
+    const head=ds.find(d=>d.pos||d.cls_n)||ds[0];
     const tl=(dst==="ru"||dst==="en")?dst:"fr";
     const direct=[],auto=[],seen=new Set();
     for(const d of ds){
@@ -647,8 +658,8 @@ function renderMain(refs,src,dst,ruTxt){
       const from=(tl!=="ru"&&d.ru)?["ru",d.ru]:(tl==="fr"&&d.en)?["en",d.en]:(tl==="en"&&d.fr)?["fr",d.fr]:null;
       if(from&&!seen.has("§"+from[1])){ seen.add("§"+from[1]); auto.push(from); }
     }
-    let h=`<div class="nm-head"><span class="ce nm-word">${esc(head.ce)}</span><span class="lat">${esc(translit(head.ce))}</span>`
-      +`${head.pos?`<span class="pos">${esc(head.pos)}</span>`:""}${ci?`<span class="pos">cl. ${esc(ci.sg.p)}</span>`:""}</div><div class="senses">`;
+    let h=`<div class="nm-head"><span class="ce nm-word">${esc(head.ce)}</span>${accordHtml(head.ce,ds)}<span class="lat">${esc(translit(head.ce))}</span>`
+      +`${head.pos?`<span class="pos">${esc(head.pos)}</span>`:""}</div><div class="senses">`;
     for(const t of direct.slice(0,8)) h+=`<div class="sense" data-t="${esc(t)}">${esc(t)}</div>`;
     for(const [sl,t] of auto.slice(0,Math.max(0,8-direct.length)))
       h+=`<div class="sense"><span class="ru-tr" data-short="1" data-sl="${sl}" data-tl="${tl}" data-ru="${esc(t)}"><span class="lat">${sl} : ${esc(t)}</span></span></div>`;
