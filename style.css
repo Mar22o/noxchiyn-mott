@@ -37,7 +37,9 @@ body{transition:background .25s,color .25s}
 .tool{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 10px;background:rgba(255,255,255,.1);color:#fff;border:1px solid transparent;border-radius:10px;font:inherit;font-size:.88rem;cursor:pointer;transition:background .15s}
 .tool:hover{background:rgba(255,255,255,.2)}
 .tool:focus-visible,.tool:focus-within{outline:2px solid var(--gold);outline-offset:1px}
-header #ui-lang{background:none;border:0;padding:0;color:#fff;font-size:.88rem;appearance:none;-webkit-appearance:none;cursor:pointer;outline:none}
+.lang-tool{position:relative;padding:0}
+.lang-tool .ic{position:absolute;left:10px;pointer-events:none}
+header #ui-lang{height:100%;background:none;border:0;padding:0 12px 0 35px;color:#fff;font-size:.88rem;appearance:none;-webkit-appearance:none;cursor:pointer;outline:none}
 #ui-lang option{color:#22302a;background:#ffffff}
 .logo{width:44px;height:44px;color:#fff;flex:none;opacity:.95}
 .logo-win{fill:var(--header)}
@@ -158,6 +160,8 @@ footer .upd{display:block;margin-top:2px}
   .tools{gap:6px}
   nav#tabs button:first-child{margin-left:0}
   .tool{height:38px;min-width:38px;padding:0 9px;justify-content:center}
+  .lang-tool{padding:0}
+  header #ui-lang{padding:0 11px}
   .lang-tool .ic,#lbl-install{display:none}
   /* onglets : une seule ligne, défilement horizontal fluide */
   nav#tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
