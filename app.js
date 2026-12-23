@@ -143,7 +143,7 @@ function refData(ref){
 function entryHtml(d,dst){
   let tr=[];
   if(d.fr) tr.push(esc(d.fr));
-  if(d.ru && (dst==="ru"||!d.fr)) tr.push("🇷🇺 "+esc(d.ru));
+  if(d.ru && (dst==="ru"||!d.fr)) tr.push('<span class="lg">RU</span> '+esc(d.ru));
   else if(d.ru) tr.push('<span class="lat">ru : '+esc(d.ru)+"</span>");
   if(d.en && dst==="en") tr.unshift(esc(d.en));
   else if(d.en && !d.fr) tr.push('<span class="lat">en : '+esc(d.en)+"</span>");
@@ -270,10 +270,10 @@ function ruSameInText(text,ruTxt){
   }
   return out;
 }
-const ruNote=()=>`<p class="nm-runote">⚠ ${T("ruSame")}</p>`;
+const ruNote=()=>`<p class="nm-runote">${ic("info")}${T("ruSame")}</p>`;
 function ruNotePhrase(list){
   if(!list.length) return "";
-  return `<p class="nm-runote">⚠ ${T("ruSameList")} `+list.slice(0,12).map(w=>{ const alt=RU_ALT.get(ruKey(w));
+  return `<p class="nm-runote">${ic("info")}${T("ruSameList")} `+list.slice(0,12).map(w=>{ const alt=RU_ALT.get(ruKey(w));
     return `<span class="ce">${esc(w)}</span>`+(alt?` (→ <span class="ce">${esc(alt)}</span>)`:""); }).join(", ")+`</p>`;
 }
 // liste de mots tchétchènes : mot(s) tchétchène(s) d'abord, mot identique au russe ensuite, avec la note.
@@ -408,10 +408,12 @@ async function sendReport(payload){
   const j=await r.json().catch(()=>({}));
   if(!(j&&(j.success===true||j.success==="true"))) throw new Error((j&&j.message)||"fail");
 }
+// icône du jeu défini en haut de index.html
+function ic(n){ return `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`; }
 function reportBtns(box){
   // deux boutons, un même formulaire dans la page (remarque + e-mail facultatif pour pouvoir répondre)
   const mk=(kind,cls)=>{ const b=document.createElement("button"); b.type="button";
-    b.className="copy-btn "+cls; b.textContent=T(kind==="sugg"?"suggBtn":"reportBtn");
+    b.className="copy-btn "+cls; b.innerHTML=ic(kind==="sugg"?"bulb":"flag")+esc(T(kind==="sugg"?"suggBtn":"reportBtn"));
     b.addEventListener("click",()=>open(kind)); box.appendChild(b); return b; };
   const btns=[mk("sugg","sugg-btn"),mk("bad","report-btn")];
   const show=v=>btns.forEach(b=>{b.hidden=!v;});
@@ -442,7 +444,7 @@ function reportBtns(box){
         "E-mail de la personne":mail||"(non fourni)",
         "Page":location.href, "Date":new Date().toLocaleString("fr-CH")};
       if(mail){ payload.email=mail; payload._replyto=mail; }   // « Répondre » dans la boîte mail renvoie à la personne
-      try{ await sendReport(payload); f.innerHTML=`<p class="hint">✓ ${T(sugg?"suggOk":"reportOk")}</p>`; }
+      try{ await sendReport(payload); f.innerHTML=`<p class="hint">${ic("check")} ${T(sugg?"suggOk":"reportOk")}</p>`; }
       catch(e){ st.textContent=T("reportErr"); sb.disabled=false; }
     });
   }
@@ -451,9 +453,9 @@ function reportBtns(box){
 /* ---------- bouton copier ---------- */
 function copyBtn(text){
   const b=document.createElement("button");
-  b.className="copy-btn"; b.textContent="📋 "+T("copy"); b.title=T("copy");
+  b.className="copy-btn"; b.innerHTML=ic("copy")+esc(T("copy")); b.title=T("copy");
   b.addEventListener("click",()=>{
-    const done=()=>{b.textContent="✓ "+T("copied"); setTimeout(()=>{b.textContent="📋 "+T("copy");},1600);};
+    const done=()=>{b.innerHTML=ic("check")+esc(T("copied")); setTimeout(()=>{b.innerHTML=ic("copy")+esc(T("copy"));},1600);};
     const fallback=()=>{const ta=document.createElement("textarea");ta.value=text;
       document.body.appendChild(ta);ta.select();
       try{document.execCommand("copy");done();}catch(e){} ta.remove();};
@@ -484,13 +486,13 @@ const ROWS=[
 // le clavier est construit avant le chargement des textes : titres posés ensuite par applyLang
 function tSafe(k){ try{ return T(k); }catch(e){ return ""; } }
 function buildKbd(el,target){
-  el.innerHTML=`<button type="button" class="kbd-toggle" title="${tSafe("tKbdFull")}">⌨</button>`
+  el.innerHTML=`<button type="button" class="kbd-toggle" title="${tSafe("tKbdFull")}">${ic("keyboard")}</button>`
    +KEYS.map(k=>`<button type="button" data-k="${k}">${k}</button>`).join("")
    +`<div class="kbd-full" hidden>`
    +ROWS.map(r=>`<div class="kbd-row">`+r.map(k=>`<button type="button" data-k="${k}">${k}</button>`).join("")+`</div>`).join("")
-   +`<div class="kbd-row"><button type="button" data-a="shift" title="${tSafe("tCaps")}">⇧</button>
+   +`<div class="kbd-row"><button type="button" data-a="shift" title="${tSafe("tCaps")}">${ic("shift")}</button>
      <button type="button" data-k=" " class="kbd-space">espace</button>
-     <button type="button" data-a="bksp" title="${tSafe("tBksp")}">⌫</button></div></div>`;
+     <button type="button" data-a="bksp" title="${tSafe("tBksp")}">${ic("bksp")}</button></div></div>`;
   let shift=false;
   el.addEventListener("click",ev=>{
     const b=ev.target.closest("button"); if(!b)return;
@@ -1211,21 +1213,21 @@ const I18N={
  fr:{trad:"Traducteur",dico:"Dictionnaire",phrases:"Expressions",nombres:"Nombres",gram:"Grammaire","import":"Importer",apropos:"À propos",
   btnTrad:"Traduire",mt:"Traduction en ligne (Google) pour les phrases",
   phTrad:"Mot ou phrase…",phDico:"Chercher un mot (fr, ce, ru, en)… ex : loup, борз",
-  phNum:"Entrez un nombre (0–999 999)",impTrad:"Traduire ce texte →",sub:"Noxchiyn Mott · traducteur tchétchène",
+  phNum:"Entrez un nombre (0–999 999)",impTrad:"Traduire ce texte",sub:"Noxchiyn Mott · traducteur tchétchène",
   lnFr:"Français",lnCe:"Tchétchène (нохчийн)",lnRu:"Russe",lnEn:"Anglais",
   docLang:"Langue du document :",ocrForce:"forcer l'OCR (document scanné)",dropTxt:"Glissez un fichier ici",
   impHint:"Importez un PDF, Word (.docx), une image (PNG, JPG…) ou un .txt : le texte est extrait (OCR pour les scans) puis traduit. Une photo nette et cadrée donne le meilleur OCR.",
   phrasesHint:"Expressions attestées dans les manuels. Le tchétchène distingue l'interlocuteur homme (ву) et femme (ю).",
   numHint:"Le tchétchène compte en base 20 : 30 = « vingt et dix », 40 = « deux-vingts »…",
   space:"espace",cardExpr:"Expressions",cardDict:"Dictionnaire",cardWbw:"Mot à mot",
-  cardNear:"Expressions proches du sens",viaRu:"via le russe",ruSame:"Identique au mot russe : probablement un emprunt, pas un mot d'origine tchétchène.",ruSameList:"Mots identiques au russe :",suggBtn:"💡 Suggérer une amélioration",suggAsk:"Votre suggestion :",suggPh:"Proposez une meilleure traduction, un autre sens de ce mot, ou dites-nous si ce mot vient du russe et quel est le vrai mot tchétchène…",suggOk:"Merci ! Votre suggestion a été envoyée.",suggEmpty:"Écrivez d'abord votre suggestion.",projTitle:"Un projet pour notre langue",projText:"Ce traducteur est à but non lucratif. Il a été créé pour préserver notre langue et notre patrimoine. Il peut contenir des erreurs, et nous comptons sur vous pour nous les signaler : après chaque traduction, cliquez sur « Suggérer une amélioration » ou « Mauvaise traduction » pour nous envoyer vos remarques. Баркалла !",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit automatiquement depuis le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
+  cardNear:"Expressions proches du sens",viaRu:"via le russe",ruSame:"Identique au mot russe : probablement un emprunt, pas un mot d'origine tchétchène.",ruSameList:"Mots identiques au russe :",suggBtn:"Suggérer une amélioration",suggAsk:"Votre suggestion :",suggPh:"Proposez une meilleure traduction, un autre sens de ce mot, ou dites-nous si ce mot vient du russe et quel est le vrai mot tchétchène…",suggOk:"Merci ! Votre suggestion a été envoyée.",suggEmpty:"Écrivez d'abord votre suggestion.",projTitle:"Un projet pour notre langue",projText:"Ce traducteur est à but non lucratif. Il a été créé pour préserver notre langue et notre patrimoine. Il peut contenir des erreurs, et nous comptons sur vous pour nous les signaler : après chaque traduction, cliquez sur « Suggérer une amélioration » ou « Mauvaise traduction » pour nous envoyer vos remarques. Баркалла !",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit automatiquement depuis le russe",latRead:"Lu en tchétchène :",cardMT:"Traduction automatique",
   mtQuery:"Interrogation de Google Translate (directe + pivot russe)…",
   mtWarn:"⚠ Qualité limitée pour le tchétchène — vérifiez les mots importants avec le dictionnaire.",
   mtRaw:"Version brute de Google",mtOther:"Autre version",mtSubs:"✔ Mots russes laissés par Google, remplacés : ",
   mtLong:"Texte long : seuls les 1 800 premiers caractères ont été traduits.",
   mtOffline:"Service en ligne inaccessible (hors ligne ou accès bloqué).",mtOpen:"Ouvrir dans Google Translate ↗",
   mtDirect:"directe",mtPivot:"pivot russe",
-  badgeMT:"MT en ligne",badgeAI:"IA",variants:"Autres possibilités",reportBtn:"⚠ Mauvaise traduction",reportAsk:"Votre remarque, ou la bonne traduction :",reportOk:"Merci ! Votre signalement a été envoyé.",reportErr:"Envoi impossible pour le moment. Réessayez plus tard.",reportSending:"Envoi…",reportMail:"Votre e-mail (facultatif — seulement si vous acceptez que je vous recontacte)",reportMailBad:"Adresse e-mail invalide.",reportSend:"Envoyer",reportCancel:"Annuler",badgeManual:"Manuel",badgeDict:"dictionnaire",badgeWord:"MT mot isolé",
+  badgeMT:"MT en ligne",badgeAI:"IA",variants:"Autres possibilités",reportBtn:"Mauvaise traduction",reportAsk:"Votre remarque, ou la bonne traduction :",reportOk:"Merci ! Votre signalement a été envoyé.",reportErr:"Envoi impossible pour le moment. Réessayez plus tard.",reportSending:"Envoi…",reportMail:"Votre e-mail (facultatif — seulement si vous acceptez que je vous recontacte)",reportMailBad:"Adresse e-mail invalide.",reportSend:"Envoyer",reportCancel:"Annuler",badgeManual:"Manuel",badgeDict:"dictionnaire",badgeWord:"MT mot isolé",
   noRes:"Aucun résultat dans le dictionnaire. Essayez la traduction en ligne ou une autre orthographe (ӏ / 1, аь…).",
   noRes2:"Aucun résultat.",variantOf:"variante de",
   impReading:"Lecture de",impPrep:"Préparation de l'image…",
@@ -1240,26 +1242,26 @@ const I18N={
    <p>Ceci est un traducteur pour la langue tchétchène. Il a été créé à l'aide de l'intelligence artificielle, en se basant sur de nombreux documents et dictionnaires libres et open source trouvés en ligne.</p>
    <p>Les ressources restant limitées, la traduction peut parfois être imparfaite et des erreurs peuvent se glisser. <b>Nous avons besoin de votre aide pour l'améliorer.</b></p>
    <p>Chaque fois que vous rencontrez une mauvaise traduction, cliquez sur le bouton « Mauvaise traduction » affiché sous le résultat : cela nous envoie un petit rapport, et nous pourrons corriger.</p>
-   <p>Et si vous avez des textes — livres, romans, résumés, poésies, chansons, ou tout autre document (PDF ou autre) — <a href="mailto:{MAIL}?subject=Noxchiyn%20Mott">envoyez-les-nous ✉</a>. Nous pourrons ainsi enrichir l'outil. Ensemble, perfectionnons et préservons la langue tchétchène.</p>
+   <p>Et si vous avez des textes — livres, romans, résumés, poésies, chansons, ou tout autre document (PDF ou autre) — <a href="mailto:{MAIL}?subject=Noxchiyn%20Mott">envoyez-les-nous</a>. Nous pourrons ainsi enrichir l'outil. Ensemble, perfectionnons et préservons la langue tchétchène.</p>
    <p class="hint">Sources : Wiktionnaires (kaikki.org), dictionnaire Matsiev et corpus ouverts (arXiv:2507.12672), ressources pédagogiques. Dictionnaire disponible hors ligne · installable sur téléphone.</p>`},
  ru:{trad:"Переводчик",dico:"Словарь",phrases:"Выражения",nombres:"Числа",gram:"Грамматика","import":"Импорт",apropos:"О программе",
   btnTrad:"Перевести",mt:"Онлайн-перевод (Google) для фраз",
   phTrad:"Слово или фраза…",phDico:"Поиск слова (fr, ce, ru, en)… напр. волк, борз",
-  phNum:"Введите число (0–999 999)",impTrad:"Перевести этот текст →",sub:"Noxchiyn Mott · чеченский переводчик",
+  phNum:"Введите число (0–999 999)",impTrad:"Перевести этот текст",sub:"Noxchiyn Mott · чеченский переводчик",
   lnFr:"Французский",lnCe:"Чеченский (нохчийн)",lnRu:"Русский",lnEn:"Английский",
   docLang:"Язык документа:",ocrForce:"принудительный OCR (скан)",dropTxt:"Перетащите файл сюда",
   impHint:"Импортируйте PDF, Word (.docx), изображение (PNG, JPG…) или .txt: текст извлекается (OCR для сканов) и переводится. Чёткое фото даёт лучший OCR.",
   phrasesHint:"Выражения из учебников. Чеченский различает собеседника-мужчину (ву) и женщину (ю).",
   numHint:"Чеченский счёт — двадцатеричный: 30 = «двадцать и десять», 40 = «два-двадцать»…",
   space:"пробел",cardExpr:"Выражения",cardDict:"Словарь",cardWbw:"Пословно",
-  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",ruSame:"Совпадает с русским словом: вероятно, заимствование, а не исконно чеченское слово.",ruSameList:"Слова, совпадающие с русскими:",suggBtn:"💡 Предложить улучшение",suggAsk:"Ваше предложение:",suggPh:"Предложите лучший перевод, другое значение этого слова или напишите, если слово пришло из русского и каково настоящее чеченское слово…",suggOk:"Спасибо! Ваше предложение отправлено.",suggEmpty:"Сначала напишите ваше предложение.",projTitle:"Проект ради нашего языка",projText:"Этот переводчик — некоммерческий проект. Он создан, чтобы сохранить наш язык и наше наследие. В нём могут быть ошибки, и мы рассчитываем на вашу помощь: после каждого перевода нажмите «Предложить улучшение» или «Плохой перевод» и отправьте нам своё замечание. Баркалла!",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"автоматический перевод с русского",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
+  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",ruSame:"Совпадает с русским словом: вероятно, заимствование, а не исконно чеченское слово.",ruSameList:"Слова, совпадающие с русскими:",suggBtn:"Предложить улучшение",suggAsk:"Ваше предложение:",suggPh:"Предложите лучший перевод, другое значение этого слова или напишите, если слово пришло из русского и каково настоящее чеченское слово…",suggOk:"Спасибо! Ваше предложение отправлено.",suggEmpty:"Сначала напишите ваше предложение.",projTitle:"Проект ради нашего языка",projText:"Этот переводчик — некоммерческий проект. Он создан, чтобы сохранить наш язык и наше наследие. В нём могут быть ошибки, и мы рассчитываем на вашу помощь: после каждого перевода нажмите «Предложить улучшение» или «Плохой перевод» и отправьте нам своё замечание. Баркалла!",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"автоматический перевод с русского",latRead:"Прочитано по-чеченски:",cardMT:"Машинный перевод",
   mtQuery:"Запрос к Google Translate (прямой + через русский)…",
   mtWarn:"⚠ Качество перевода для чеченского ограничено — проверяйте важные слова по словарю.",
   mtRaw:"Исходный вариант Google",mtOther:"Другой вариант",mtSubs:"✔ Оставленные Google русские слова заменены: ",
   mtLong:"Длинный текст: переведены только первые 1 800 знаков.",
   mtOffline:"Онлайн-сервис недоступен (нет сети или доступ заблокирован).",mtOpen:"Открыть в Google Translate ↗",
   mtDirect:"прямой",mtPivot:"через русский",
-  badgeMT:"онлайн-МП",badgeAI:"ИИ",variants:"Другие варианты",reportBtn:"⚠ Плохой перевод",reportAsk:"Ваше замечание или правильный перевод:",reportOk:"Спасибо! Ваше сообщение отправлено.",reportErr:"Не удалось отправить. Попробуйте позже.",reportSending:"Отправка…",reportMail:"Ваш e-mail (необязательно — только если вы согласны, чтобы я с вами связался)",reportMailBad:"Неверный адрес e-mail.",reportSend:"Отправить",reportCancel:"Отмена",badgeManual:"Учебник",badgeDict:"словарь",badgeWord:"МП (слово)",
+  badgeMT:"онлайн-МП",badgeAI:"ИИ",variants:"Другие варианты",reportBtn:"Плохой перевод",reportAsk:"Ваше замечание или правильный перевод:",reportOk:"Спасибо! Ваше сообщение отправлено.",reportErr:"Не удалось отправить. Попробуйте позже.",reportSending:"Отправка…",reportMail:"Ваш e-mail (необязательно — только если вы согласны, чтобы я с вами связался)",reportMailBad:"Неверный адрес e-mail.",reportSend:"Отправить",reportCancel:"Отмена",badgeManual:"Учебник",badgeDict:"словарь",badgeWord:"МП (слово)",
   noRes:"В словаре ничего не найдено. Попробуйте онлайн-перевод или другое написание (ӏ / 1, аь…).",
   noRes2:"Ничего не найдено.",variantOf:"вариант слова",
   impReading:"Чтение",impPrep:"Подготовка изображения…",
@@ -1274,26 +1276,26 @@ const I18N={
    <p>Это переводчик чеченского языка. Он создан с помощью искусственного интеллекта на основе множества свободных и открытых документов и словарей, найденных в интернете.</p>
    <p>Ресурсов пока мало, поэтому перевод иногда бывает неточным и возможны ошибки. <b>Нам нужна ваша помощь, чтобы его улучшить.</b></p>
    <p>Каждый раз, когда вы видите плохой перевод, нажмите кнопку «Плохой перевод» под результатом — нам придёт небольшой отчёт, и мы сможем исправить.</p>
-   <p>Если у вас есть тексты — книги, романы, пересказы, стихи, песни или любой документ (PDF и т. п.) — <a href="mailto:{MAIL}?subject=Noxchiyn%20Mott">пришлите их нам ✉</a>. Так мы сможем развивать инструмент. Вместе сохраним и усовершенствуем чеченский язык.</p>
+   <p>Если у вас есть тексты — книги, романы, пересказы, стихи, песни или любой документ (PDF и т. п.) — <a href="mailto:{MAIL}?subject=Noxchiyn%20Mott">пришлите их нам</a>. Так мы сможем развивать инструмент. Вместе сохраним и усовершенствуем чеченский язык.</p>
    <p class="hint">Источники: Викисловари (kaikki.org), словарь Мациева и открытые корпуса (arXiv:2507.12672), учебные ресурсы. Словарь доступен офлайн.</p>`},
  en:{trad:"Translator",dico:"Dictionary",phrases:"Phrases",nombres:"Numbers",gram:"Grammar","import":"Import",apropos:"About",
   btnTrad:"Translate",mt:"Online translation (Google) for sentences",
   phTrad:"Word or sentence…",phDico:"Search a word (fr, ce, ru, en)… e.g. wolf, борз",
-  phNum:"Enter a number (0–999,999)",impTrad:"Translate this text →",sub:"Noxchiyn Mott · Chechen translator",
+  phNum:"Enter a number (0–999,999)",impTrad:"Translate this text",sub:"Noxchiyn Mott · Chechen translator",
   lnFr:"French",lnCe:"Chechen (нохчийн)",lnRu:"Russian",lnEn:"English",
   docLang:"Document language:",ocrForce:"force OCR (scanned)",dropTxt:"Drop a file here",
   impHint:"Import a PDF, Word (.docx), image (PNG, JPG…) or .txt: the text is extracted (OCR for scans) and translated. A sharp, well-framed photo gives the best OCR.",
   phrasesHint:"Phrases attested in textbooks. Chechen distinguishes a male (ву) and a female (ю) addressee.",
   numHint:"Chechen counts in base 20: 30 = “twenty and ten”, 40 = “two-twenties”…",
   space:"space",cardExpr:"Phrases",cardDict:"Dictionary",cardWbw:"Word by word",
-  cardNear:"Expressions close in meaning",viaRu:"via Russian",ruSame:"Identical to the Russian word: probably a loanword, not a word of Chechen origin.",ruSameList:"Words identical to Russian:",suggBtn:"💡 Suggest an improvement",suggAsk:"Your suggestion:",suggPh:"Suggest a better translation, another meaning of this word, or tell us if this word comes from Russian and what the real Chechen word is…",suggOk:"Thank you! Your suggestion was sent.",suggEmpty:"Please write your suggestion first.",projTitle:"A project for our language",projText:"This translator is a non-profit project. It was created to preserve our language and our heritage. It may contain mistakes, and we count on you to report them: after each translation, click “Suggest an improvement” or “Bad translation” to send us your remarks. Баркалла!",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"machine-translated from Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
+  cardNear:"Expressions close in meaning",viaRu:"via Russian",ruSame:"Identical to the Russian word: probably a loanword, not a word of Chechen origin.",ruSameList:"Words identical to Russian:",suggBtn:"Suggest an improvement",suggAsk:"Your suggestion:",suggPh:"Suggest a better translation, another meaning of this word, or tell us if this word comes from Russian and what the real Chechen word is…",suggOk:"Thank you! Your suggestion was sent.",suggEmpty:"Please write your suggestion first.",projTitle:"A project for our language",projText:"This translator is a non-profit project. It was created to preserve our language and our heritage. It may contain mistakes, and we count on you to report them: after each translation, click “Suggest an improvement” or “Bad translation” to send us your remarks. Баркалла!",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"machine-translated from Russian",latRead:"Read as Chechen:",cardMT:"Machine translation",
   mtQuery:"Querying Google Translate (direct + Russian pivot)…",
   mtWarn:"⚠ Limited quality for Chechen — check important words in the dictionary.",
   mtRaw:"Google's raw version",mtOther:"Other version",mtSubs:"✔ Russian words left by Google, replaced: ",
   mtLong:"Long text: only the first 1,800 characters were translated.",
   mtOffline:"Online service unreachable (offline or blocked).",mtOpen:"Open in Google Translate ↗",
   mtDirect:"direct",mtPivot:"Russian pivot",
-  badgeMT:"online MT",badgeAI:"AI",variants:"Other options",reportBtn:"⚠ Bad translation",reportAsk:"Your remark, or the correct translation:",reportOk:"Thanks! Your report was sent.",reportErr:"Could not send right now. Please try again later.",reportSending:"Sending…",reportMail:"Your e-mail (optional — only if you agree that I may contact you)",reportMailBad:"Invalid e-mail address.",reportSend:"Send",reportCancel:"Cancel",badgeManual:"Textbook",badgeDict:"dictionary",badgeWord:"MT (word)",
+  badgeMT:"online MT",badgeAI:"AI",variants:"Other options",reportBtn:"Bad translation",reportAsk:"Your remark, or the correct translation:",reportOk:"Thanks! Your report was sent.",reportErr:"Could not send right now. Please try again later.",reportSending:"Sending…",reportMail:"Your e-mail (optional — only if you agree that I may contact you)",reportMailBad:"Invalid e-mail address.",reportSend:"Send",reportCancel:"Cancel",badgeManual:"Textbook",badgeDict:"dictionary",badgeWord:"MT (word)",
   noRes:"No dictionary result. Try online translation or another spelling (ӏ / 1, аь…).",
   noRes2:"No results.",variantOf:"variant of",
   impReading:"Reading",impPrep:"Preparing image…",
@@ -1308,17 +1310,17 @@ const I18N={
    <p>This is a translator for the Chechen language. It was built with the help of artificial intelligence, based on many free and open-source documents and dictionaries found online.</p>
    <p>Resources are still limited, so translations can sometimes be imperfect and mistakes may slip in. <b>We need your help to improve it.</b></p>
    <p>Whenever you see a bad translation, click the "Bad translation" button below the result: it sends us a short report so we can fix it.</p>
-   <p>And if you have any texts — books, novels, summaries, poems, songs, or any document (PDF or other) — <a href="mailto:{MAIL}?subject=Noxchiyn%20Mott">send them to us ✉</a>. Together, let's improve and preserve the Chechen language.</p>
+   <p>And if you have any texts — books, novels, summaries, poems, songs, or any document (PDF or other) — <a href="mailto:{MAIL}?subject=Noxchiyn%20Mott">send them to us</a>. Together, let's improve and preserve the Chechen language.</p>
    <p class="hint">Sources: Wiktionaries (kaikki.org), Matsiev dictionary and open corpora (arXiv:2507.12672), learning resources. Dictionary available offline.</p>`},
  ce:{trad:"Гочдар",dico:"Дошам",phrases:"Аларш",nombres:"Терахьдешнаш",gram:"Грамматика","import":"Импорт",apropos:"Лаьцна",
   btnTrad:"Гочде",mt:"Онлайн-гочдар (Google)",
   phTrad:"Дош я предложени…",phDico:"Дош лаха… (масала : борз)",
-  phNum:"Терахь язде (0–999 999)",impTrad:"ХӀара йоза гочде →",sub:"Нохчийн мотт · нохчийн гочдархо",
+  phNum:"Терахь язде (0–999 999)",impTrad:"ХӀара йоза гочде",sub:"Нохчийн мотт · нохчийн гочдархо",
   lnFr:"Французийн",lnCe:"Нохчийн",lnRu:"Оьрсийн",lnEn:"Ингалсан",
   docLang:"Документан мотт:",cardDict:"Дошам",cardExpr:"Аларш",badgeDict:"дошам",
   "cat:Directions":"АгӀонаш","cat:À l'hôtel":"ХьешацӀа","cat:À table":"Кхача","cat:Couleurs":"Беснаш","cat:Jours et temps":"Денош а, хан а","cat:Loisirs":"Синкъерам","cat:Faire connaissance":"Вовшахкхетар","cat:Famille":"Доьзал","cat:Santé":"Могашалла","cat:Achats":"Эцар","cat:Urgence":"ГӀо","cat:Météo et heure":"Хенан хӀоттам","cat:Salutations":"Маршалла","cat:Hospitalité":"Хьошалла","cat:Voyage":"Некъ","cat:Langue":"Мотт",numCE:"Нохчийн",numN:"Терахь",
   // textes tchétchènes fournis par l'auteur du site : ne pas modifier
-  suggBtn:"💡 Тадар ала",reportBtn:"⚠ Вон перевод",projTitle:"Вайн меттан дуьхьа болх.",projText:"ХӀара гочдархо коммерцин йоцу проект ю. Вайн мотт а, вайн тӀаьхье а ларъярхьама кхоьллина ю иза. Цу тӀехь гӀалаташ хила тарло, ткъа тхо шун гӀоьнна тӀетевжина ду: хӀора гочдар чекхдаьлча, «тадар ала» я «вон перевод» тӀе а таӀийна, хьайн комментарий дӀакхачае тхуна. Баркалла!"}
+  suggBtn:"Тадар ала",reportBtn:"Вон перевод",projTitle:"Вайн меттан дуьхьа болх.",projText:"ХӀара гочдархо коммерцин йоцу проект ю. Вайн мотт а, вайн тӀаьхье а ларъярхьама кхоьллина ю иза. Цу тӀехь гӀалаташ хила тарло, ткъа тхо шун гӀоьнна тӀетевжина ду: хӀора гочдар чекхдаьлча, «тадар ала» я «вон перевод» тӀе а таӀийна, хьайн комментарий дӀакхачае тхуна. Баркалла!"}
 };
 function T(k){
   const l=I18N[CURLANG]||{};
@@ -1326,6 +1328,7 @@ function T(k){
   if(CURLANG==="ce"&&I18N.ru[k]!==undefined) return I18N.ru[k];
   return I18N.fr[k]!==undefined?I18N.fr[k]:k;
 }
+const UPDATED="2026-12-23";                            // date de la dernière mise à jour, affichée en bas de page
 function applyLang(l){
   CURLANG=l;
   document.documentElement.lang=(l==="ce"?"ce":l);
@@ -1342,15 +1345,19 @@ set("sub-title","sub");set("lbl-imp-lang","docLang");set("lbl-ocr","ocrForce");
   const ins=$("lbl-install"); if(ins) ins.textContent=T("install");
   // noms des langues dans les sélecteurs
   const LN={fr:T("lnFr"),ce:T("lnCe"),ru:T("lnRu"),en:T("lnEn")};
+  const petit=window.matchMedia&&window.matchMedia("(max-width:600px)").matches;   // téléphone : nom court
   ["src-lang","dst-lang","imp-lang"].forEach(id=>{
     const sel=$(id); if(!sel||!sel.options) return;
-    for(const o of sel.options){ if(LN[o.value]) o.textContent=LN[o.value]; }
+    for(const o of sel.options){ if(LN[o.value]) o.textContent=petit?LN[o.value].replace(/ *\(.*\)/,""):LN[o.value]; }
   });
   document.querySelectorAll(".kbd-space").forEach(b=>{b.textContent=T("space");});
   if(typeof renderPhrases==="function") renderPhrases();
   if(typeof renderNumTable==="function") renderNumTable();
   if(typeof renderGram==="function") renderGram();
   const ab=$("about-out"); if(ab) ab.innerHTML=T("aboutHtml").replace(/{MAIL}/g,(window.NM_REPORT_EMAIL||""));
+  const up=$("upd"); if(up){ const lc=l==="ce"?"ru":l;     // « Mis à jour en … » : signe que le projet est suivi
+    up.textContent=({fr:"Mis à jour : ",ru:"Обновлено: ",en:"Updated: "})[lc]
+      +new Date(UPDATED+"T12:00:00").toLocaleDateString(lc,{month:"long",year:"numeric"}); }
   set("proj-title","projTitle"); set("proj-text","projText");
   // infobulles et textes d'aide
   const tt=(sel,k)=>document.querySelectorAll(sel).forEach(e=>{e.title=T(k);});
@@ -1388,7 +1395,7 @@ function histAdd(k,it){try{
 function histRender(key,panel,onPick){
   const h=histGet(key);
   panel.innerHTML=`<div class="card"><div class="hist-head"><h2>${T("histT")}</h2>
-    <button class="copy-btn hist-clear">🗑 ${T("histClear")}</button></div>`+
+    <button class="copy-btn hist-clear">${ic("trash")}${T("histClear")}</button></div>`+
     (h.length?h.map((x,i)=>`<div class="hist-item" data-i="${i}"><span class="hq">${esc(x.q)}</span>${x.s?`<span class="lat">${esc(x.s)}→${esc(x.d)}</span>`:""}</div>`).join("")
              :`<div class="empty">${T("histEmpty")}</div>`)+`</div>`;
   panel.querySelector(".hist-clear").addEventListener("click",()=>{ 
@@ -1429,7 +1436,7 @@ histWire("btn-hist-d","hist-d","nm_h_dico",it=>{
   }catch(e){}
   function set(v){ dark=v;
     document.body.classList.toggle("dark",v);
-    b.textContent=v?"☀️":"🌙";
+    b.innerHTML=ic(v?"sun":"moon");
     // opt-out du "mode sombre forcé" des navigateurs mobiles :
     // clair = only light (interdit l'assombrissement auto), sombre = dark
     document.documentElement.style.colorScheme=v?"dark":"only light";
@@ -1443,7 +1450,7 @@ histWire("btn-hist-d","hist-d","nm_h_dico",it=>{
   b.addEventListener("click",()=>set(!dark));
 })();
 
-/* ---------- installation (bouton 📲) ---------- */
+/* ---------- installation (bouton « Installer ») ---------- */
 (function(){
   const b=$("btn-install"); if(!b) return;
   const standalone=window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches;
