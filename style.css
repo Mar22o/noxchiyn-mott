@@ -224,10 +224,19 @@ body.dark input,body.dark textarea,body.dark select{color-scheme:dark}
 .nm-auto{color:var(--mut);font-size:.85rem;cursor:help}
 .nm-src{margin:6px 0 0}
 .nm-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:10px}
-.nm-actions .report-wrap{margin-top:0;flex:1 1 auto}
+.nm-actions .copy-btn{margin-top:0}
+.nm-actions .report-form{flex:1 1 100%;margin-top:4px}
 .nm-more{margin:6px 0 10px}
 .nm-more summary{cursor:pointer;color:var(--green);font-size:.92rem;list-style:none;padding:6px 2px}
 .nm-more summary::-webkit-details-marker{display:none}
 .nm-more summary::before{content:"\25B8  ";color:var(--gold)}
 .nm-more[open] summary::before{content:"\25BE  "}
-
+/* note « identique au russe », bouton suggestion, message du projet */
+.nm-runote{margin:4px 0 6px;padding:6px 10px;border-left:3px solid var(--gold);background:var(--soft);border-radius:0 8px 8px 0;font-size:.88rem;color:var(--ink)}
+.sugg-btn{border-color:var(--green);color:var(--green)}
+.sugg-btn:hover{background:var(--green);color:#fff}
+.copy-btn[hidden]{display:none}
+.nm-project{max-width:920px;margin:0 auto;padding:0 16px 24px}
+.nm-project .card{margin:0;text-align:center}
+.nm-project p{margin:0 auto;max-width:680px;font-size:.92rem;color:var(--mut)}
+@media(max-width:600px){.nm-project{padding:0 10px 20px}}
