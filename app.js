@@ -854,7 +854,12 @@ function phraseExact(q,src){
   return NM_PHRASES.filter(p=>wordsOf(ce?p.ce:p.fr.replace(/\(.*?\)/g,""),ce).join(" ")===key);
 }
 // traduction automatique (Google) : directe + pivot russe, corrigée par le dictionnaire
+// phrases corrigées par l'auteur du site : elles passent avant Google
+const NM_OK={"la voiture est vieille":"Машен къена ю","j'ai un frère et deux sœurs":"Цхьа ваша а, ши йиша а ю сан"};
 async function machineTranslate(q,src,dst){
+  const okKey=q.trim().toLowerCase().replace(/’/g,"'").replace(/\s*[.!]+$/,"");
+  if(src==="fr"&&dst==="ce"&&Object.hasOwn(NM_OK,okKey)){ const t=NM_OK[okKey]+(/[.!]\s*$/.test(q)?".":"");
+    return {text:t,fromDict:true,html:`<p class="nm-big ce">${esc(t)}</p><p class="lat">${esc(translit(t))}</p>`}; }
   let qmt=q.length>1800?q.slice(0,1800):q; // limite de l'API
   // Google répond autrement sans majuscule ni point (« la vache est noire » donnait « cheval ») : on les ajoute pour lui
   const noEnd=/\s/.test(qmt.trim())&&!/[.!?…:;,]$/.test(qmt.trim());
