@@ -8,8 +8,9 @@
   "theme_color": "#0f5c33",
   "lang": "ce",
   "icons": [
-    {"src": "icons/icon.svg?v=74", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
-    {"src": "icons/icon-192.png?v=74", "sizes": "192x192", "type": "image/png"},
-    {"src": "icons/icon-512.png?v=74", "sizes": "512x512", "type": "image/png"}
+    {"src": "icons/bulle.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "icons/bulle-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/bulle-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/bulle-plein-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }
