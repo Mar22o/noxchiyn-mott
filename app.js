@@ -75,7 +75,9 @@ const esc = s => (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;
 
 /* ---------- index de recherche ---------- */
 // une seule écriture, celle du livre de 1991 ; les fiches « orthographe d'avant 2020 de… » ne servent plus
-const W = NM_DATA.wikt.filter(e=>!/(pré|Pre)-2020/.test((e.f||"")+(e.e||""))), R = NM_DATA.ru;
+// sens français des verbes, écrits pour le site (data/verbes-fr.js) : avant les autres
+const FRV=Object.entries(window.NM_FRV||{}).flatMap(([c,f])=>f.split(";").map(x=>({c,p:"verb",f:x,s:"frv"})));
+const W = FRV.concat(NM_DATA.wikt).filter(e=>!/(pré|Pre)-2020/.test((e.f||"")+(e.e||""))), R = NM_DATA.ru;
 for(const L of [W,R]) for(const e of L) if(e.s!=="officiel"&&e.r!=="йот"&&/й[уае]/i.test(e.c)) e.c=e.c==="йукь"?"юкъ":bookSpell(e.c);
 const POS={ // nature du mot, dans la langue de l'interface
  fr:{noun:"nom",adj:"adj.",verb:"verbe",adv:"adv.",pron:"pron.",num:"nombre",conj:"conj.",intj:"interj.",particle:"part.",phrase:"expr.",name:"nom propre",suffix:"suffixe",prefix:"préfixe",postp:"postposition"},
@@ -244,7 +246,7 @@ function verbTable(ce){
 }
 const accordHtml=(ce,ds)=>{ const a=accord(ce,ds); return a?` <span class="ce nm-acc">(${a})</span>`:""; };
 
-const SRC_LBL={"tchetchene.free.fr":"tchetchene.free.fr","waynakh":"Waynakh","ling073":"LING073",
+const SRC_LBL={"frv":"Noxchiyn Mott","tchetchene.free.fr":"tchetchene.free.fr","waynakh":"Waynakh","ling073":"LING073",
   "ruwikt":"Wiktionary (ru)","diasporaTR":"diaspora TR"};
 function cleanG(s,head){
   s=(s||"").replace(/МФА:\s*\[[^\]]*\]\s*/g,"").replace(/Для улучшения этой статьи.*$/,"")
@@ -256,7 +258,7 @@ function refData(ref){
   if(ref.t==="w"){ const e=W[ref.i];
     return {ce:e.c,fr:cleanG(e.f,e.c),en:cleanG(e.e,e.c),ru:cleanG(e.r,e.c),tr:e.t||"",cls_n:e.k||"",pos:(e.p==="unknown"||e.p==="character")?"":((POS[uiL()]||POS.fr)[e.p]||e.p),
       src:e.s?(SRC_LBL[e.s]||e.s):"Wiktionary",
-      cls:(!e.s||e.s==="ruwikt")?"b-high":"b-mid",v:e.v}; }
+      cls:(!e.s||e.s==="ruwikt")?"b-high":"b-mid",v:e.v,frv:e.s==="frv"}; }
   const e=R[ref.i];
   return {ce:e.c,fr:"",en:"",ru:cleanG(e.r,e.c),tr:"",cls_n:e.k||"",pos:"",src:e.s||"Matsiev",cls:"b-high"};
 }
@@ -396,7 +398,7 @@ function agrInit(){
   W.forEach(e=>{ add(e.c); if(e.p==="noun"||e.p==="name") AGR_NOUN.add(norm(e.c)); });
   R.forEach(e=>add(e.c));
   // un mot qui est aussi verbe ou adjectif peut s'accorder (ю « est » est aussi un nom)
-  W.forEach(e=>{ if(/^(verb|adj)/.test(e.p||"")) AGR_NOUN.delete(norm(e.c)); });
+  W.forEach(e=>{ if(e.s!=="frv"&&/^(verb|adj)/.test(e.p||"")) AGR_NOUN.delete(norm(e.c)); });
   "ву ю бу ду вац яц бац дац".split(" ").forEach(w=>{ AGR_NOUN.delete(w); AGR_VOC.add(w); });
 }
 // même mot dans une autre classe : ю -> ду, елла -> делла, дӏаелира -> дӏаделира. "" si ce n'est pas un mot connu
@@ -864,14 +866,16 @@ async function doTranslate(){
 }
 // en-tête + sens numérotés, dans la langue demandée seulement
 function renderMain(refs,src,dst,ruTxt){
-  const ds=refs.map(refData);
+  let ds=refs.map(refData);
   if(src==="ce"){
+    if(dst==="ru"||dst==="en"){ const o=ds.filter(d=>!d.frv); if(o.length) ds=o; }
     const head=ds.find(d=>d.pos||d.cls_n)||ds[0];
     const tl=(dst==="ru"||dst==="en")?dst:"fr";
     const direct=[],auto=[],seen=new Set();
     for(const d of ds){
       const t=tl==="ru"?d.ru:tl==="en"?d.en:d.fr;
       if(t){ const k=normFr(t); if(!seen.has(k)){ seen.add(k); direct.push(t); } continue; }
+      if(ds.some(x=>x.frv)&&(!d.ru||/(ть|ти|чь|ся|сь|давай)(?![а-я])/i.test(d.ru))) continue;   // sens français écrits pour le site : pas de Google en plus pour le verbe, mais on garde le nom (дашо = or)
       const from=(tl!=="ru"&&d.ru)?["ru",d.ru]:(tl==="fr"&&d.en)?["en",d.en]:(tl!=="fr"&&d.fr)?["fr",d.fr]:(tl==="ru"&&d.en)?["en",d.en]:null;
       if(from&&!seen.has("§"+from[1])){ seen.add("§"+from[1]); auto.push(from); }
     }
@@ -1280,7 +1284,7 @@ async function enforceDict(text,q,src){
     const words=[...new Set(q.toLowerCase().split(/[^a-zà-ÿа-яёӏ-]+/i).filter(w=>w.length>2&&!isStop(w,src)))].slice(0,4);
     let toks=text.split(/(\s+)/), changed=false;
     for(const w of words){
-      const refs=dedupe(lookup(w,src).exact);
+      const refs=dedupe(lookup(w,src).exact).filter(r=>!refData(r).frv);
       if(!refs.length) continue;
       const d=refData(refs[0]);
       if(!d.ce||d.ce.includes(" ")) continue;
