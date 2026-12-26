@@ -1029,7 +1029,7 @@ async function machineTranslate(q,src,dst){
       return {text:r.first,all:r.all,html:r.html,fromDict:r.alts>0};
     }
     let subs=[];
-    if(/\s/.test(one)){ const s=nativeSwap(ana.text,ruTxt); ana.text=s.text; subs=s.subs; }
+    if(/\s/.test(one)){ const s=nativeSwap(ana.text,ruTxt); ana.text=fixErgProg(s.text); subs=s.subs; }
     // « je / tu » : forme pour une femme, seule si la phrase le dit, sinon sous la forme pour un homme
     let fem=/\s/.test(one)?feminine(ana.text):"";
     if(fem&&saysFem(q,src)){ ana.text=fem; fem=""; }
