@@ -208,6 +208,40 @@ function singularRefs(q){
   const s=(PLU_REV.get(norm(q))||[]).filter(k=>idxCe.has(k));
   return s.length===1?{ce:s[0],refs:dedupe(idxCe.get(s[0]))}:null;
 }
+// ---- formes des verbes (livre de 1991) : воьду -> ваха ----
+const NM_VRB=window.NM_VRB||{}, VRB_T=["vPres","vPast","vPast","vGer","vFut","vForm"];
+let VRB_REV=null;
+// ваха, яха, даха, баха : « aller » (воьду, вахана) ou « vivre » (веха, ваьхна) selon la conjugaison
+const VRB_GO=/^(ваха|яха|даха|баха)$/, GO_FR=/\b(aller|partir|va|go|leave)\b|идти|ехать|пойти|поехать|уйти|уехать|сходить|съездить/i, LIVE_FR=/\b(vivre|habiter|demeurer|live|dwell)\b|жить|прожи|обитать/i;
+function vrbInit(){
+  if(VRB_REV) return;
+  VRB_REV=new Map();
+  for(const inf in NM_VRB){ const [head,...L]=NM_VRB[inf].split("|");
+    for(const c of L){ const f=c.split(","), go=f[0].endsWith("ьду"), live=/^(в|й|д|б)?е?ха$/.test(f[0]);
+      f.slice(0,6).forEach((w,i)=>{ if(!w||w===inf) return;
+        if(!VRB_REV.has(w)) VRB_REV.set(w,[]);
+        const l=VRB_REV.get(w), ce=f[6]||inf;
+        if(!l.some(x=>x.ce===ce)) l.push({ce,head:f[6]||head||inf,t:VRB_T[i],go,live}); }); } }
+}
+// forme conjuguée -> [{ce : infinitif, t : temps, refs : fiches}]
+function verbForms(q){
+  vrbInit();
+  return (VRB_REV.get(norm(q))||[]).map(x=>{
+    let refs=dedupe(idxCe.get(x.head)||[]);
+    if(VRB_GO.test(x.head)&&(x.go||x.live)){ const re=x.go?GO_FR:LIVE_FR; let k=refs.filter(r=>{ const d=refData(r); return re.test(d.fr+" "+d.ru+" "+d.en); });
+      if(!k.length) k=dedupe(["даха","ваха","яха"].flatMap(w=>idxCe.get(w)||[])).filter(r=>{ const d=refData(r); return re.test(d.fr+" "+d.ru+" "+d.en); });
+      refs=k; }
+    return {ce:x.ce,t:x.t,refs}; }).filter(x=>x.refs.length).slice(0,3);
+}
+// mot tchétchène connu : fiche, pluriel ou forme de verbe
+function knownCe(w){ const k=norm(w); if(idxCe.has(k)) return true; vrbInit(); if(VRB_REV.has(k)) return true; singularRefs(k); return PLU_REV.has(k); }
+// « présent : воьду · passé : вахана », dans « Plus de détails »
+function verbTable(ce){
+  const v=NM_VRB[norm(ce)]; if(!v) return "";
+  const rows=v.split("|").slice(1).map(c=>{ const f=c.split(","); if(f[6]) return "";
+    return [["vPres",f[0]],["vPast",f[1]],["vPast",f[2]],["vFut",f[4]]].filter(x=>x[1]).map(([t,w])=>`${T(t)} <span class="ce">${esc(w)}</span>`).join(" · "); }).filter(Boolean);
+  return rows.length?`<p class="hint" style="margin:6px 0 0"><b class="ce">${esc(ce)}</b> : ${rows.join("<br>")}</p>`:"";
+}
 const accordHtml=(ce,ds)=>{ const a=accord(ce,ds); return a?` <span class="ce nm-acc">(${a})</span>`:""; };
 
 const SRC_LBL={"tchetchene.free.fr":"tchetchene.free.fr","waynakh":"Waynakh","ling073":"LING073",
@@ -520,7 +554,7 @@ function analyzeCe(text){
       if(/[a-z]{2,}/i.test(w)) unknown+=2; // mot resté en alphabet latin : pas du tchétchène
       out.push(w);continue;
     }
-    if(idxCe.has(norm(w))){out.push(w);continue;}
+    if(knownCe(w)){out.push(w);continue;}
     const hit=ruLookup(w.toLowerCase());
     if(hit){leaks++;subs.push({ru:w,ce:hit.c,src:hit.s==="dico"?"dictionnaire":hit.s});out.push(hit.c);}
     else {unknown++;out.push(w);}
@@ -538,7 +572,7 @@ async function fixLeaksOnline(ana){
     const w=parts[i];
     if(!/[а-яё]/i.test(w)||w.length<4) continue;   // trop court = trop risqué
     if(CE_MARKS.test(w)) continue;                  // contient une lettre tchétchène : pas du russe
-    if(idxCe.has(norm(w))) continue;
+    if(knownCe(w)) continue;
     if(ruLookup(w.toLowerCase())) continue; // déjà substitué par le dictionnaire
     // ne retraduire que les mots EXACTEMENT confirmés russes par notre corpus
     // (jamais par racine tronquée : faux positifs sur les mots tchétchènes conjugués)
@@ -762,11 +796,18 @@ async function doTranslate(){
   let copyText="", shown="";
   const nq=(!phEx.length||exact.length)&&dst==="ce"?nounQuery(q,src):null;   // « la vache », « les vaches »
   const sg=!exact.length&&!phEx.length&&src==="ce"?singularRefs(q):null;                          // « хьелий »
+  const vf0=src==="ce"&&!phEx.length&&!sg?verbForms(q):[], vf=exact.length?[]:vf0;                               // « воьду »
   if(nq&&!nq.plural) exact=nq.refs;
   if(sg) exact=sg.refs;
   if(nq&&nq.plural){
     const r=renderPlurals(nq.refs,await ruOfQuery(nq.refs,q,src)); main.insertAdjacentHTML("beforeend",r.html); copyText=r.first; shown=r.all;
     exact=nq.refs;
+  }else if(vf.length){
+    for(const x of vf){
+      const r=renderMain(x.refs,src,dst,"");
+      main.insertAdjacentHTML("beforeend",`<p class="hint" style="margin-top:0"><span class="ce">${esc(q)}</span> : ${T(x.t)}, ${T("vOf")} <span class="ce">${esc(x.ce)}</span></p>`+r.html); if(!copyText) copyText=r.first;
+    }
+    exact=vf.flatMap(x=>x.refs);
   }else if(exact.length){
     if(sg) main.insertAdjacentHTML("beforeend",`<p class="hint" style="margin-top:0"><span class="ce">${esc(q)}</span> : ${T("pluOf")} <span class="ce">${esc(sg.ce)}</span></p>`);
     const r=renderMain(exact,src,dst,dst==="ce"?await ruOfQuery(exact,q,src):""); main.insertAdjacentHTML("beforeend",r.html); copyText=r.first; shown=r.all||"";
@@ -799,6 +840,13 @@ async function doTranslate(){
   const ph=phraseMatches(q,src==="ce"?"ce":"fr");
   if(ph.length) more+=`<div class="card"><h2>${T("cardExpr")}</h2>`+ph.map(p=>`<div class="entry"><span class="ce">${esc(p.ce)}</span><span class="lat">${esc(translit(p.ce))}</span><span class="tr">${esc(phrTr(p,dst))}</span></div>`).join("")+`</div>`;
   if(exact.length) more+=`<div class="card"><h2>${T("cardDict")}</h2>`+renderGrouped(exact.slice(0,30),dst)+`</div>`;
+  const vt=[...new Set(exact.map(r=>refData(r).ce))].slice(0,6).map(verbTable).join("")||vf.map(x=>verbTable(x.ce)).join("");
+  // mot du dictionnaire qui est aussi une forme de verbe : « хаьа » (sans doute) = présent de хаа (savoir)
+  if(exact.length&&!vf.length) for(const x of vf0.filter(x=>!exact.some(r=>norm(refData(r).ce)===norm(x.ce)))){
+    const gl=k=>[...new Set(x.refs.map(r=>refData(r)[k]).filter(Boolean))].slice(0,2).join(", ");
+    const g=(dst==="fr"||dst==="en"?gl(dst):"")||gl("ru");
+    main.insertAdjacentHTML("beforeend",`<p class="hint"><span class="ce">${esc(q)}</span> : ${T(x.t)}, ${T("vOf")} <span class="ce">${esc(x.ce)}</span>${g?" ("+esc(g)+")":""}</p>`); }
+  if(vt) more=`<div class="card"><h2>${T("vCard")}</h2>${vt}</div>`+more;
   if(words.length>1&&words.length<=12){
     let rows="";
     for(const w of words){
@@ -1417,7 +1465,7 @@ const I18N={
   phrasesHint:"Expressions attestées dans les manuels. Le tchétchène distingue l'interlocuteur homme (ву) et femme (ю).",
   numHint:"Le tchétchène compte en base 20 : 30 = « vingt et dix », 40 = « deux-vingts »…",
   space:"espace",cardExpr:"Expressions",cardDict:"Dictionnaire",cardWbw:"Mot à mot",
-  cardNear:"Expressions proches du sens",viaRu:"via le russe",ruSame:"Identique au mot russe : probablement un emprunt, pas un mot d'origine tchétchène.",ruSwap:"Mot tchétchène mis à la place du mot russe :",pluOf:"pluriel de",grandSize:"« grand » de taille :",grandAge:"« grand » = âgé, aîné :",ruSameList:"Mots identiques au russe :",suggBtn:"Suggérer une amélioration",suggAsk:"Votre suggestion :",suggPh:"Proposez une meilleure traduction, un autre sens de ce mot, ou dites-nous si ce mot vient du russe et quel est le vrai mot tchétchène…",suggOk:"Merci ! Votre suggestion a été envoyée.",suggEmpty:"Écrivez d'abord votre suggestion.",projTitle:"Un projet pour notre langue",projText:"Ce traducteur est à but non lucratif. Il a été créé pour préserver notre langue et notre patrimoine. Il peut contenir des erreurs, et nous comptons sur vous pour nous les signaler : après chaque traduction, cliquez sur « Suggérer une amélioration » ou « Mauvaise traduction » pour nous envoyer vos remarques. Баркалла !",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit du russe avec Google Translate",latRead:"Lu en tchétchène :",cardMT:"Traduit avec Google Translate",
+  cardNear:"Expressions proches du sens",viaRu:"via le russe",ruSame:"Identique au mot russe : probablement un emprunt, pas un mot d'origine tchétchène.",ruSwap:"Mot tchétchène mis à la place du mot russe :",vPres:"présent",vPast:"passé",vGer:"en train de",vFut:"futur",vForm:"autre forme",vOf:"verbe",vCard:"Formes du verbe",pluOf:"pluriel de",grandSize:"« grand » de taille :",grandAge:"« grand » = âgé, aîné :",ruSameList:"Mots identiques au russe :",suggBtn:"Suggérer une amélioration",suggAsk:"Votre suggestion :",suggPh:"Proposez une meilleure traduction, un autre sens de ce mot, ou dites-nous si ce mot vient du russe et quel est le vrai mot tchétchène…",suggOk:"Merci ! Votre suggestion a été envoyée.",suggEmpty:"Écrivez d'abord votre suggestion.",projTitle:"Un projet pour notre langue",projText:"Ce traducteur est à but non lucratif. Il a été créé pour préserver notre langue et notre patrimoine. Il peut contenir des erreurs, et nous comptons sur vous pour nous les signaler : après chaque traduction, cliquez sur « Suggérer une amélioration » ou « Mauvaise traduction » pour nous envoyer vos remarques. Баркалла !",tUiLang:"Langue de l'interface",tTheme:"Thème clair / sombre",tSwap:"Inverser",tCursive:"Écriture manuscrite",tHist:"Historique",tKbdFull:"Ouvrir le clavier cyrillique complet",tCaps:"Majuscules",tBksp:"Effacer",phImp:"Le texte extrait apparaîtra ici…",phMail:"nom@exemple.com",errNet:"{x} inaccessible (internet requis)",errDoc:"Ancien format .doc non pris en charge : enregistrez le fichier en .docx",errFmt:"Format non pris en charge : ",ocrLim20:"[OCR limité aux 20 premières pages]",moreDetails:"Plus de détails",autoSense:"traduit du russe avec Google Translate",latRead:"Lu en tchétchène :",cardMT:"Traduit avec Google Translate",
   mtQuery:"Interrogation de Google Translate (directe + pivot russe)…",
   mtWarn:"⚠ Qualité limitée pour le tchétchène — vérifiez les mots importants avec le dictionnaire.",
   mtRaw:"Version brute de Google",mtOther:"Autre version",mtSubs:"✔ Mots russes laissés par Google, remplacés : ",
@@ -1451,7 +1499,7 @@ const I18N={
   phrasesHint:"Выражения из учебников. Чеченский различает собеседника-мужчину (ву) и женщину (ю).",
   numHint:"Чеченский счёт — двадцатеричный: 30 = «двадцать и десять», 40 = «два-двадцать»…",
   space:"пробел",cardExpr:"Выражения",cardDict:"Словарь",cardWbw:"Пословно",
-  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",ruSame:"Совпадает с русским словом: вероятно, заимствование, а не исконно чеченское слово.",ruSwap:"Чеченское слово вместо русского:",pluOf:"мн. число от",grandSize:"«grand» = высокий ростом:",grandAge:"«grand» = старший, взрослый:",ruSameList:"Слова, совпадающие с русскими:",suggBtn:"Предложить улучшение",suggAsk:"Ваше предложение:",suggPh:"Предложите лучший перевод, другое значение этого слова или напишите, если слово пришло из русского и каково настоящее чеченское слово…",suggOk:"Спасибо! Ваше предложение отправлено.",suggEmpty:"Сначала напишите ваше предложение.",projTitle:"Проект ради нашего языка",projText:"Этот переводчик — некоммерческий проект. Он создан, чтобы сохранить наш язык и наше наследие. В нём могут быть ошибки, и мы рассчитываем на вашу помощь: после каждого перевода нажмите «Предложить улучшение» или «Плохой перевод» и отправьте нам своё замечание. Баркалла!",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"переведено с русского с помощью Google Translate",latRead:"Прочитано по-чеченски:",cardMT:"Переведено с помощью Google Translate",
+  cardNear:"Близкие по смыслу выражения",viaRu:"через русский",ruSame:"Совпадает с русским словом: вероятно, заимствование, а не исконно чеченское слово.",ruSwap:"Чеченское слово вместо русского:",vPres:"настоящее",vPast:"прошедшее",vGer:"деепричастие",vFut:"будущее",vForm:"другая форма",vOf:"глагол",vCard:"Формы глагола",pluOf:"мн. число от",grandSize:"«grand» = высокий ростом:",grandAge:"«grand» = старший, взрослый:",ruSameList:"Слова, совпадающие с русскими:",suggBtn:"Предложить улучшение",suggAsk:"Ваше предложение:",suggPh:"Предложите лучший перевод, другое значение этого слова или напишите, если слово пришло из русского и каково настоящее чеченское слово…",suggOk:"Спасибо! Ваше предложение отправлено.",suggEmpty:"Сначала напишите ваше предложение.",projTitle:"Проект ради нашего языка",projText:"Этот переводчик — некоммерческий проект. Он создан, чтобы сохранить наш язык и наше наследие. В нём могут быть ошибки, и мы рассчитываем на вашу помощь: после каждого перевода нажмите «Предложить улучшение» или «Плохой перевод» и отправьте нам своё замечание. Баркалла!",tUiLang:"Язык интерфейса",tTheme:"Светлая / тёмная тема",tSwap:"Поменять местами",tCursive:"Рукописный ввод",tHist:"История",tKbdFull:"Открыть полную кириллическую клавиатуру",tCaps:"Заглавные буквы",tBksp:"Стереть",phImp:"Здесь появится извлечённый текст…",phMail:"имя@пример.ru",errNet:"{x} недоступен (нужен интернет)",errDoc:"Старый формат .doc не поддерживается: сохраните файл в .docx",errFmt:"Формат не поддерживается: ",ocrLim20:"[OCR ограничен первыми 20 страницами]",moreDetails:"Подробнее",autoSense:"переведено с русского с помощью Google Translate",latRead:"Прочитано по-чеченски:",cardMT:"Переведено с помощью Google Translate",
   mtQuery:"Запрос к Google Translate (прямой + через русский)…",
   mtWarn:"⚠ Качество перевода для чеченского ограничено — проверяйте важные слова по словарю.",
   mtRaw:"Исходный вариант Google",mtOther:"Другой вариант",mtSubs:"✔ Оставленные Google русские слова заменены: ",
@@ -1485,7 +1533,7 @@ const I18N={
   phrasesHint:"Phrases attested in textbooks. Chechen distinguishes a male (ву) and a female (ю) addressee.",
   numHint:"Chechen counts in base 20: 30 = “twenty and ten”, 40 = “two-twenties”…",
   space:"space",cardExpr:"Phrases",cardDict:"Dictionary",cardWbw:"Word by word",
-  cardNear:"Expressions close in meaning",viaRu:"via Russian",ruSame:"Identical to the Russian word: probably a loanword, not a word of Chechen origin.",ruSwap:"Chechen word used instead of the Russian one:",pluOf:"plural of",grandSize:"“grand” = tall:",grandAge:"“grand” = older, grown-up:",ruSameList:"Words identical to Russian:",suggBtn:"Suggest an improvement",suggAsk:"Your suggestion:",suggPh:"Suggest a better translation, another meaning of this word, or tell us if this word comes from Russian and what the real Chechen word is…",suggOk:"Thank you! Your suggestion was sent.",suggEmpty:"Please write your suggestion first.",projTitle:"A project for our language",projText:"This translator is a non-profit project. It was created to preserve our language and our heritage. It may contain mistakes, and we count on you to report them: after each translation, click “Suggest an improvement” or “Bad translation” to send us your remarks. Баркалла!",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"translated from Russian with Google Translate",latRead:"Read as Chechen:",cardMT:"Translated with Google Translate",
+  cardNear:"Expressions close in meaning",viaRu:"via Russian",ruSame:"Identical to the Russian word: probably a loanword, not a word of Chechen origin.",ruSwap:"Chechen word used instead of the Russian one:",vPres:"present",vPast:"past",vGer:"while doing",vFut:"future",vForm:"other form",vOf:"verb",vCard:"Verb forms",pluOf:"plural of",grandSize:"“grand” = tall:",grandAge:"“grand” = older, grown-up:",ruSameList:"Words identical to Russian:",suggBtn:"Suggest an improvement",suggAsk:"Your suggestion:",suggPh:"Suggest a better translation, another meaning of this word, or tell us if this word comes from Russian and what the real Chechen word is…",suggOk:"Thank you! Your suggestion was sent.",suggEmpty:"Please write your suggestion first.",projTitle:"A project for our language",projText:"This translator is a non-profit project. It was created to preserve our language and our heritage. It may contain mistakes, and we count on you to report them: after each translation, click “Suggest an improvement” or “Bad translation” to send us your remarks. Баркалла!",tUiLang:"Interface language",tTheme:"Light / dark theme",tSwap:"Swap",tCursive:"Handwriting",tHist:"History",tKbdFull:"Open the full Cyrillic keyboard",tCaps:"Capital letters",tBksp:"Delete",phImp:"The extracted text will appear here…",phMail:"name@example.com",errNet:"{x} unavailable (internet required)",errDoc:"Old .doc format not supported: save the file as .docx",errFmt:"Unsupported format: ",ocrLim20:"[OCR limited to the first 20 pages]",moreDetails:"More details",autoSense:"translated from Russian with Google Translate",latRead:"Read as Chechen:",cardMT:"Translated with Google Translate",
   mtQuery:"Querying Google Translate (direct + Russian pivot)…",
   mtWarn:"⚠ Limited quality for Chechen — check important words in the dictionary.",
   mtRaw:"Google's raw version",mtOther:"Other version",mtSubs:"✔ Russian words left by Google, replaced: ",
