@@ -1,5 +1,5 @@
 // Service worker : cache local pour fonctionner hors ligne (dictionnaire inclus)
-const CACHE = "noxchiyn-mott-v79";
+const CACHE = "noxchiyn-mott-v80";
 const FILES = ["./","./index.html","./style.css","./app.js","./saisons.js",
   "./data/dict.js","./data/classes.js","./data/plurals.js","./data/verbs.js","./data/verbes-fr.js","./data/noms.js","./config.js","./data/phrases.js","./manifest.webmanifest","./icons/bulle.svg"];
 self.addEventListener("install", e => {

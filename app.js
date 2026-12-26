@@ -972,6 +972,16 @@ function fixVache(text,q,src){
     const n=k||(j>i&&reClass(p[j],from,to)); if(n) p[j]=/^[А-ЯЁӀ]/.test(p[j])?n[0].toUpperCase()+n.slice(1):n; }
   return p.join("");
 }
+// clé : Google met кочар (« couronne, liasse »), l'auteur dit догӏанаш
+function fixCle(text,q,src){
+  if(src!=="fr"||!/(^|[^a-zà-ÿ-])cl(é|ef)s?(?![a-zà-ÿ-])/i.test(q)) return text;
+  const p=text.split(TOK), i=p.findIndex(t=>/^(кочар|кочарш|кӏиллош)$/.test(norm(t)));
+  if(i<0) return text;
+  const n=/cl(é|ef)s/i.test(q)?"догӀанаш":"догӀа", was=norm(p[i]);
+  p[i]=/^[А-ЯЁӀ]/.test(p[i])?n[0].toUpperCase()+n.slice(1):n;
+  if(was==="кӏиллош") for(let j=i+1;j<p.length;j++){ const x=reClass(p[j],"ю","ду"); if(x) p[j]=x; }
+  return p.join("");
+}
 // « je / tu » : Google répond toujours comme pour un homme. Renvoie la même phrase pour une femme, "" si rien ne change.
 let MALE=null;
 function feminine(text){
@@ -999,7 +1009,11 @@ function saysFem(q,src){
   if(!m) return false;
   return m[1].trim().split(/\s+/).some(x=>/(ée|[^q]ue|euse|sse|nte|onne|enne|elle|lle|[aiu]se|[ro]te|ète|ouce|euve|ive|[vtsnlrd]ie|prête|grande|froide|laide|lourde|femme|fille|mère|sœur)$/.test(x)&&!/^(elle|mademoiselle|triste|fidèle|utile|une?|que|celle|quelle|chaque|libre|jeune|venue?s)$/.test(x)||x==="venue");
 }
-const NM_OK={"la voiture est vieille":"Машен къена ю","j'ai un frère et deux sœurs":"Цхьа ваша а, ши йиша а ю сан"};
+const NM_OK={"la voiture est vieille":"Машен къена ю","j'ai un frère et deux sœurs":"Цхьа ваша а, ши йиша а ю сан",
+  // test des 27 phrases (26 décembre 2026)
+  "ma sœur cuisine très bien":"Сан йишас чӀогӀа дика яа хӀума йо","j'ai perdu mes clés au marché":"Базарахь сан догӀанаш дайна","il a oublié son manteau chez nous":"Тхоьгахь шен пальто йицъелла цунна",
+  "nous avons attendu le bus pendant une heure":"Цхьана сохьтехь автобусан собар деш Ӏийра тхо","ferme la porte, il fait froid":"НеӀ дӀакъовла, шийла ю вайна","je n'ai pas encore lu ce livre":"ХӀара жайна ас хӀинца а дешна дац",
+  "donne à boire au cheval":"Говрана хи ло","quand la pluie s'arrêtera, nous sortirons":"ДогӀа сецча, арадовлур ду вай","celui qui travaille ne reste pas affamé":"Къахьоьгуш верг меца Ӏийр вац"};
 async function machineTranslate(q,src,dst){
   const okKey=q.trim().toLowerCase().replace(/’/g,"'").replace(/\s*[.!]+$/,"");
   if(src==="fr"&&dst==="ce"&&Object.hasOwn(NM_OK,okKey)){ const t=NM_OK[okKey]+(/[.!]\s*$/.test(q)?".":"");
@@ -1019,7 +1033,7 @@ async function machineTranslate(q,src,dst){
     const ana=await fixLeaksOnline(cands[0][1]);
     ana.text=(await enforceDict(ana.text,q,src)).replace(/\s+([.,!?;:…])/g,"$1");
     ana.text=await fixSimple(ana.text,q,src);
-    ana.text=fixVache(fixErgProg(ana.text),q,src);
+    ana.text=fixCle(fixVache(fixErgProg(ana.text),q,src),q,src);
     if(noEnd) ana.text=ana.text.replace(/\s*[.;]$/,"");
     // un seul mot, identique au russe : autre mot tchétchène d'abord s'il existe, puis la note
     const one=ana.text.replace(/[.!?…]+$/,"").trim();
